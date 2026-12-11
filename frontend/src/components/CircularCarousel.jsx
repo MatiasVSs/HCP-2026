@@ -30,10 +30,12 @@ export default function CircularCarousel({
 
   useEffect(() => {
     if (count === 0) return;
-    setActiveIndex((i) => Math.min(i, count - 1));
+    // Poner imagen central por defecto cuando hay 3 o más (siempre una en el medio)
+    const center = Math.floor(count / 2);
+    setActiveIndex(center);
   }, [count]);
 
-  const radius = useMemo(() => Math.max(180, cardWidth * (count < 6 ? 1.1 : 1.5)), [cardWidth, count]);
+  const radius = useMemo(() => Math.max(180, Math.min(cardWidth * (count < 8 ? 1.3 : 1.8), 400)), [cardWidth, count]);
 
   if (count === 0) {
     return (
@@ -75,7 +77,7 @@ export default function CircularCarousel({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      <div className="circular-stage" style={{ minHeight: radius * 1.3 + cardWidth * 0.6 }}>
+      <div className="circular-stage" style={{ minHeight: radius * 1.3 + cardWidth * 0.6, overflow: 'visible' }}>
         {items.map((item, index) => {
           // relative position around the ring
           const offset = (index - activeIndex + count) % count;
@@ -83,9 +85,12 @@ export default function CircularCarousel({
           const x = Math.cos(angle) * radius;
           const y = Math.sin(angle) * radius * 0.38;
           const z = Math.sin(angle); // front/back
-          const scale = 0.72 + ((z + 1) / 2) * 0.38;
-          const opacity = 0.35 + ((z + 1) / 2) * 0.65;
+          const scale = 0.78 + ((z + 1) / 2) * 0.28;  // un poco más grande para mejor toque
+          const opacity = 0.4 + ((z + 1) / 2) * 0.6; // un poco más visible
           const isFront = offset === 0;
+          // Limitar rotate máximo para evitar acumulaciones raras con muchas imágenes
+          const maxRotate = 8; // grados máximo
+          const rotate = (Math.abs(x) / radius) * maxRotate * (x < 0 ? 1 : -1);
 
           return (
             <motion.button

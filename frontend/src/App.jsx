@@ -293,6 +293,14 @@ export default function App() {
                         </div>
                         <p className="section-note">Haz clic en una imagen para ver su clasificación.</p>
                       </div>
+                      <div className="home-thumbs-preview">
+                        {items.map((it, i) => (
+                          <motion.key key={it.id} className="home-thumb-preview">
+                            <img src={it.src} alt={it.name || "Imagen"} 
+                              style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 10, margin: 4 }} />
+                          </motion.key>
+                        ))}
+                      </div>
                       <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
                       {selectedItem && <ResultCard item={selectedItem} />}
                     </div>
