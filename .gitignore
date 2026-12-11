@@ -1,6 +1,8 @@
 # Datos locales y artefactos generados por el pipeline
 data/
 dataset/
+models/
+wandb/
 
 # Entornos virtuales y cachés de Python
 .venv/
