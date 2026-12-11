@@ -7,9 +7,26 @@ import "./CircularCarousel.css";
  * Shows a ring layout for 4+ images; for <4 shows an interactive row.
  * Click an image to open classification details.
  */
+function RemoveButton({ item, onRemove }) {
+  if (!onRemove) return null;
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      className="circular-card-remove"
+      aria-label={`Eliminar ${item.name || "imagen"}`}
+      onClick={(e) => { e.stopPropagation(); onRemove(item); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.stopPropagation(); e.preventDefault(); onRemove(item); } }}
+    >
+      ×
+    </span>
+  );
+}
+
 export default function CircularCarousel({
   items = [],
   onSelect,
+  onRemove,
   selectedId,
   cardWidth = 220,
   aspectRatio = 1,
@@ -58,6 +75,7 @@ export default function CircularCarousel({
             layout
           >
             <img src={item.src} alt={item.name || "Imagen"} />
+            <RemoveButton item={item} onRemove={onRemove} />
             <div className="circular-card-overlay">
               <span className="circular-card-badge">
                 {item.loading ? "Analizando..." : item.result?.detections?.[0]?.label || "Lista"}
@@ -110,6 +128,7 @@ export default function CircularCarousel({
               whileHover={{ scale: scale + 0.04 }}
             >
               <img src={item.src} alt={item.name || "Imagen"} />
+              <RemoveButton item={item} onRemove={onRemove} />
               <div className="circular-card-overlay">
                 <span className="circular-card-badge">
                   {item.loading ? "Analizando..." : item.result?.detections?.[0]?.label || "Lista"}

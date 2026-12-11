@@ -12,6 +12,8 @@ import functools
 import io
 import json
 import tempfile
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +25,13 @@ from fastapi.responses import JSONResponse
 
 import features  # the existing pipeline module
 
-app = FastAPI(title="HPC-2026 Classification API", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    _warmup()
+    yield
+
+
+app = FastAPI(title="HPC-2026 Classification API", version="0.1.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,7 +63,7 @@ def _get_model() -> Any:
 
 
 @functools.lru_cache(maxsize=1)
-def _get_classifier() -> tuple[Any, dict[str, Any], list[str]]:
+def _get_ann() -> tuple[Any, dict[str, Any], list[str]]:
     """Carga la ANN entrenada (models/ann.pt) y su normalizador."""
     import torch
 
@@ -72,64 +80,135 @@ def _get_classifier() -> tuple[Any, dict[str, Any], list[str]]:
     return net, features.load_standardizer(models_dir / payload["normalizer"]), classes
 
 
-def _classify_patch(patch: np.ndarray) -> tuple[str, float]:
+@functools.lru_cache(maxsize=1)
+def _get_svm() -> tuple[Any, dict[str, Any]]:
+    import joblib
+
+    models_dir = BASE / _get_cfg()["paths"]["models_dir"]
+    normalizer = features.load_standardizer(models_dir / "normalizer.json")
+    return joblib.load(models_dir / "svm.joblib"), normalizer
+
+
+def _ms_since(start: float) -> float:
+    return round((time.perf_counter() - start) * 1000.0, 3)
+
+
+def _from_probs(probs: np.ndarray, classes: list[str], min_conf: float) -> tuple[str, float]:
+    """Etiqueta del argmax, o ``revisar`` si la confianza no llega al umbral."""
+    idx = int(np.argmax(probs))
+    conf = float(probs[idx])
+    return (classes[idx] if conf >= min_conf else features.REVIEW_LABEL), conf
+
+
+def _predict_ann(patch: np.ndarray, min_conf: float) -> tuple[str, float]:
     import train
 
-    net, normalizer, classes = _get_classifier()
+    net, normalizer, classes = _get_ann()
     x = features.apply_standardizer(features.extract(patch)[None, :], normalizer)
-    probs = train.predict_proba_ann(net, x)[0]
-    idx = int(np.argmax(probs))
-    return classes[idx], float(probs[idx])
+    return _from_probs(train.predict_proba_ann(net, x)[0], classes, min_conf)
+
+
+def _predict_svm(patch: np.ndarray, min_conf: float) -> tuple[str, float]:
+    import train
+
+    model, normalizer = _get_svm()
+    x = features.apply_standardizer(features.extract(patch)[None, :], normalizer)
+    probs = train.svm_probabilities(model, x, len(train.TRAIN_CLASSES))[0]
+    return _from_probs(probs, list(train.TRAIN_CLASSES), min_conf)
+
+
+def _predict_hsv(crop: np.ndarray, cfg: dict[str, Any]) -> tuple[str, float]:
+    """Etiqueta por color; la confianza es la fracción de píxeles de la clase ganadora."""
+    label = features.hsv_label(crop, cfg)
+    hsv_img = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    fractions = [
+        features._fraction_in_range(hsv_img, r["lo"], r["hi"])
+        for r in cfg["color"]["ranges"].values()
+    ]
+    return label, max(fractions)
+
+
+def _warmup() -> None:
+    """Carga los modelos y calienta cada uno para que la primera petición no pague el arranque."""
+    cfg = _get_cfg()
+    _get_model()
+    patch = np.zeros((int(cfg["patch"]["out_size"]),) * 2 + (3,), dtype=np.uint8)
+    _predict_ann(patch, 0.0)
+    _predict_svm(patch, 0.0)
+    _predict_hsv(patch, cfg)
 
 
 def _process_image_bytes(image_bytes: bytes) -> dict[str, Any]:
-    """Procesa bytes de imagen y devuelve los resultados de clasificación."""
+    """Procesa bytes de imagen y devuelve detecciones con la predicción de los 3 modelos."""
+    started = time.perf_counter()
     cfg = _get_cfg()
     model = _get_model()
+    min_conf = float(cfg["inference"]["min_confidence"])
 
     image = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         return {"error": "No se pudo decodificar la imagen"}
 
+    detect_start = time.perf_counter()
     results = model.predict(
         source=image,
         imgsz=int(cfg["detector"]["imgsz"]),
         conf=float(cfg["detector"]["conf"]),
         verbose=False,
     )
+    detect_ms = _ms_since(detect_start)
 
-    result: dict[str, Any] = {"people": 0, "detections": []}
-    if not results:
-        return result
+    infer_ms = {"ann": 0.0, "svm": 0.0, "hsv": 0.0}
+    result: dict[str, Any] = {"people": 0, "detections": [], "min_confidence": min_conf}
 
-    points, confidences = features._keypoints_from_result(results[0])
-    if points is None or confidences is None:
-        return result
-
+    points, confidences = features._keypoints_from_result(results[0]) if results else (None, None)
     out_size = int(cfg["patch"]["out_size"])
-    for person_index in range(points.shape[0]):
+    for person_index in range(0 if points is None else points.shape[0]):
         box = features.chest_patch_box(
             image.shape, points[person_index], confidences[person_index], cfg
         )
         if box is None:
             continue
         x1, y1, x2, y2 = box
-        patch = features.resize_patch(image[y1:y2, x1:x2], out_size)
-        label, score = _classify_patch(patch)
-        shoulders = points[person_index][list(features.SHOULDER_KEYPOINTS)]
+        crop = image[y1:y2, x1:x2]
+        patch = features.resize_patch(crop, out_size)
 
+        predictions: dict[str, dict[str, Any]] = {}
+        for name, predict in (
+            ("ann", lambda: _predict_ann(patch, min_conf)),
+            ("svm", lambda: _predict_svm(patch, min_conf)),
+            ("hsv", lambda: _predict_hsv(crop, cfg)),
+        ):
+            t = time.perf_counter()
+            label, conf = predict()
+            ms = _ms_since(t)
+            infer_ms[name] += ms
+            predictions[name] = {"label": label, "confidence": round(conf, 4), "inference_ms": ms}
+
+        shoulders = points[person_index][list(features.SHOULDER_KEYPOINTS)]
         result["people"] += 1
         result["detections"].append(
             {
                 "index": person_index,
-                "label": label,
-                "confidence": round(score, 4),
+                "label": predictions["ann"]["label"],
+                "confidence": predictions["ann"]["confidence"],
+                "models": predictions,
                 "shoulder_width_px": round(float(np.linalg.norm(shoulders[1] - shoulders[0])), 2),
                 "box": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
                 "patch_size": list(patch.shape[:2]),
             }
         )
 
+    total_ms = _ms_since(started)
+    shared_ms = total_ms - sum(infer_ms.values())
+    result["timings"] = {
+        "detect_ms": detect_ms,
+        "total_ms": total_ms,
+        "models": {
+            name: {"inference_ms": round(ms, 3), "latency_ms": round(shared_ms + ms, 3)}
+            for name, ms in infer_ms.items()
+        },
+    }
     return result
 
 

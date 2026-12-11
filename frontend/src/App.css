@@ -405,7 +405,7 @@
   box-shadow: 0 18px 44px rgba(0,0,0,0.25);
 }
 .result-card-media {
-  min-height: 420px;
+  height: min(60vh, 520px);
   background: #120f16;
   position: relative;
 }
@@ -414,36 +414,38 @@
   inset: 0;
 }
 .result-card-body {
-  padding: 32px;
+  padding: 22px 24px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
 }
 .result-title {
-  margin: 0 0 16px;
-  font-size: 32px;
-  line-height: 1.15;
+  margin: 0 0 6px;
+  font-size: 20px;
+  line-height: 1.2;
   letter-spacing: -0.03em;
   color: #faf7fd;
   word-break: break-word;
 }
 .result-summary-text {
   color: #d8cedf;
-  font-size: 16px;
-  line-height: 1.75;
-  margin-bottom: 22px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 10px;
   max-width: 480px;
 }
 .result-summary {
   display: flex;
   align-items: baseline;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding-bottom: 20px;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding-bottom: 10px;
   border-bottom: 1px solid rgba(255,255,255,0.08);
 }
 .big-number {
-  font-size: 52px;
+  font-size: 26px;
   font-weight: 650;
   line-height: 1;
   letter-spacing: -0.04em;
@@ -483,11 +485,11 @@
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
   gap: 24px;
-  align-items: stretch;
+  align-items: start;
 }
 .video-shell {
   position: relative;
-  min-height: 480px;
+  height: min(70vh, 560px);
   border-radius: 24px;
   overflow: hidden;
   background: #0a090d;
@@ -496,7 +498,6 @@
 .video-el {
   width: 100%;
   height: 100%;
-  min-height: 480px;
   object-fit: cover;
   display: block;
   background: #0a090d;
@@ -537,6 +538,8 @@
 .live-action { margin-top: 26px; margin-bottom: 16px; }
 .live-alt { margin-bottom: 24px; }
 .live-result {
+  max-height: min(45vh, 420px);
+  overflow-y: auto;
   padding-top: 22px;
   border-top: 1px solid rgba(255,255,255,0.08);
 }
@@ -549,7 +552,7 @@
   align-items: start;
 }
 .training-hero-media {
-  aspect-ratio: 4 / 5;
+  height: min(70vh, 560px);
   border-radius: 24px;
   overflow: hidden;
   background: #1a1520;
@@ -613,10 +616,10 @@
   .result-card {
     grid-template-columns: 1fr;
   }
-  .result-card-media { min-height: 340px; position: relative; }
+  .result-card-media { height: min(50vh, 380px); position: relative; }
   .topbar { padding: 16px 20px; flex-wrap: wrap; }
   .page { padding: 28px 20px; }
-  .video-shell, .video-el { min-height: 360px; }
+  .video-shell { height: min(50vh, 400px); }
 }
 @media (max-width: 640px) {
   .home-title { font-size: 48px; }
@@ -624,7 +627,7 @@
   .topnav { gap: 4px; }
   .nav-link { padding: 8px 10px; font-size: 13px; }
   .training-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .result-card-body { padding: 22px; }
+  .result-card-body { padding: 22px; max-height: 420px; }
 }
 
 /* Live detection overlay */
@@ -633,3 +636,14 @@
 .det-box text { fill: #fff; font-size: 16px; font-weight: 700; paint-order: stroke; stroke: rgba(0,0,0,0.7); stroke-width: 3px; }
 .det-box.bigdata rect { stroke: #2dd4bf; }
 .det-box.review rect { stroke: #fbbf24; }
+
+/* Models comparison */
+.models-panel { margin-top: 10px; overflow-x: auto; }
+.models-table { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }
+.models-table th { text-align: left; font-weight: 600; color: #b8adc4; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.models-table td { padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05); color: #efe8f7; white-space: nowrap; }
+.models-table .conf { margin-left: 8px; color: #b8adc4; }
+.models-note { font-size: 12px; }
+
+/* "app" de Happens */
+.kb-y, .kb-r, .kb-b { color: #2dd4bf; }
