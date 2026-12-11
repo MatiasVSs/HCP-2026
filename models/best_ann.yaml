@@ -1,0 +1,32 @@
+model: ann
+sweep_id: 2te1xlx3
+run_name: ann-h1x128-lr0.006240334849615519-bs16-ep120
+params:
+  batch_size: 16
+  dropout: 0.22729596821036036
+  epochs: 120
+  hidden_layers: 1
+  hidden_units: 128
+  lr: 0.006240334849615519
+  weight_decay: 7.03770133430427e-06
+metrics:
+  val_accuracy: 1.0
+  val_macro_f1: 1.0
+  train_seconds: 2.4565
+  inference_ms_per_sample: 0.000696
+per_class:
+  bigdata:
+    f1: 1.0
+    precision: 1.0
+    recall: 1.0
+    soporte: 69
+  hpc:
+    f1: 1.0
+    precision: 1.0
+    recall: 1.0
+    soporte: 113
+confusion_matrix:
+- - 113
+  - 0
+- - 0
+  - 69

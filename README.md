@@ -5,15 +5,21 @@ Clasificación de personas en dos equipos según el color de su camisa:
 - **HPC**: lila.
 - **Big Data**: teal / verde azulado.
 
-El pipeline de preparación de datos vive en `features.py` y consta de tres
-etapas independientes: extracción de parches de pecho (`crops`), división por
-foto (`split`) y aumento de datos de entrenamiento (`augment`).
+El proyecto tiene dos partes independientes:
+
+1. **Preparación de datos** (`features.py`): extracción de parches de pecho
+   (`crops`), división por foto (`split`) y aumento de datos de entrenamiento
+   (`augment`).
+2. **Entrenamiento** (`train.py`): clasificación de los recortes por color en
+   `hpc`, `bigdata` o `ninguno`, con una ANN de PyTorch y una SVM de
+   scikit-learn, incluyendo barridos de hiperparámetros con W&B.
 
 ## Requisitos
 
 - Python 3.10 o superior.
 - Dependencias declaradas en `requirements.txt`:
-  `ultralytics`, `opencv-python`, `numpy`, `PyYAML` y `pytest`.
+  `ultralytics`, `opencv-python`, `numpy`, `PyYAML`, `pytest`, `torch`,
+  `scikit-learn`, `wandb` y `joblib`.
 
 ## Instalación
 
@@ -39,6 +45,8 @@ Colocá las fotos grupales en `data/`. Se aceptan archivos `.jpg`, `.jpeg` y
 paths:
   input_dir: data
   output_dir: dataset
+  crops_dir: dataset/crops
+  models_dir: models
 ```
 
 La primera vez, Ultralytics descargará automáticamente el modelo
@@ -152,7 +160,172 @@ Ejecuta `crops → split → augment` de forma consecutiva, sin pausa para la
 revisión manual. Para aprovechar la revisión de `dataset/crops/revisar/`, es
 recomendable ejecutar las etapas por separado.
 
-## Opciones de la CLI
+## Entrenamiento de modelos
+
+`train.py` entrena dos clasificadores para las clases configuradas en
+`config.yaml` (`hpc = 0`, `bigdata = 1`, `ninguno = 2`):
+
+- **ANN**: red neuronal de PyTorch con softmax en inferencia.
+- **SVM**: `SVC(probability=True)` de scikit-learn.
+
+### Flujo de datos de `train.py`
+
+`train.py` es independiente de las etapas `split` y `augment` de `features.py`:
+
+- Lee los recortes directamente desde `paths.crops_dir`
+  (`dataset/crops/<clase>/`).
+- Crea su propia partición **por recorte**, estratificada por clase, y la
+  guarda en `models/splits.json`.
+- Reutiliza esa partición en las siguientes ejecuciones. Si el archivo no
+  existe, lo crea con la semilla y proporciones de `config.yaml`.
+- Calcula la normalización HSV solo con train y la guarda en
+  `models/normalizer.json`.
+- Aplica aumento solo a train, en memoria. Validación usa únicamente el
+  recorte original.
+- **Nunca carga ni evalúa las imágenes de test**; solo cuenta cuántas hay para
+  mostrar el resumen de la partición.
+
+Por lo tanto, para entrenar con `train.py` basta con tener los recortes en:
+
+```text
+dataset/crops/
+├── hpc/
+├── bigdata/
+└── ninguno/
+```
+
+No es necesario ejecutar `python features.py split` ni
+`python features.py augment` antes de `train.py`.
+
+### CLI de entrenamiento
+
+```bash
+python train.py \
+  [--config config.yaml] \
+  [--model ann|svm|all] \
+  [--mode single|sweep|final] \
+  [--wandb online|offline|disabled] \
+  [--count N]
+```
+
+- `--config`: configuración YAML. Por defecto, `config.yaml`.
+- `--model`: modelo a ejecutar. `all` ejecuta ANN y SVM.
+- `--mode`: tipo de ejecución (ver abajo).
+- `--wandb`: modo de Weights & Biases. Si se omite, usa `wandb.mode` de
+  `config.yaml`.
+- `--count`: número de corridas del barrido. Sobrescribe
+  `sweep.count.<modelo>`.
+
+### Modo `single`
+
+Entrena una sola vez con los valores de `ann.defaults` o `svm.defaults`:
+
+```bash
+python train.py --config config.yaml --model ann --mode single
+python train.py --config config.yaml --model svm --mode single
+python train.py --config config.yaml --model all --mode single
+```
+
+### Modo `sweep`
+
+Ejecuta el barrido definido en `config.yaml`:
+
+```bash
+# ANN: 30 corridas (o las que indique sweep.count.ann)
+python train.py --config config.yaml --model ann --mode sweep --count 30
+
+# SVM: recorre todo el grid de sweep.svm
+python train.py --config config.yaml --model svm --mode sweep
+```
+
+Al terminar, se elige la mejor corrida por `val/macro_f1` y se guarda en:
+
+```text
+models/best_ann.yaml
+models/best_svm.yaml
+```
+
+Para probar el flujo de W&B con una sola corrida:
+
+```bash
+python train.py --config config.yaml --model ann --mode sweep --count 1 --wandb online
+```
+
+### Modo `final`
+
+Entrena con los hiperparámetros ganadores de `models/best_<modelo>.yaml` y
+guarda los artefactos listos para la demo:
+
+```bash
+python train.py --config config.yaml --model all --mode final
+```
+
+Este modo requiere haber ejecutado antes el barrido correspondiente. No vuelve
+a evaluar test.
+
+### Weights & Biases
+
+Instalación y autenticación (una sola vez):
+
+```bash
+source .venv/bin/activate
+wandb login
+```
+
+La configuración del proyecto está en `config.yaml`:
+
+```yaml
+wandb:
+  mode: online
+  entity: null
+  project: hcp-2026
+  groups:
+    ann: ann-sweep
+    svm: svm-sweep
+```
+
+- `mode: online`: usa `wandb.sweep()` y `wandb.agent()`.
+- `mode: offline`: busca localmente y cada trial se registra como corrida
+  offline en `./wandb/`. Sincroniza después con:
+  ```bash
+  wandb sync wandb/offline-run-*
+  ```
+- `mode: disabled`: no usa W&B; guarda solo los CSV locales.
+- Si W&B no está instalado, no hay sesión iniciada o falla la red, el
+  entrenamiento continúa con búsqueda local y CSV.
+
+También puedes forzar el modo desde la CLI:
+
+```bash
+python train.py --config config.yaml --model ann --mode sweep --count 30 --wandb online
+python train.py --config config.yaml --model ann --mode sweep --count 30 --wandb offline
+python train.py --config config.yaml --model ann --mode sweep --count 30 --wandb disabled
+```
+
+W&B registra solo números, curvas, tablas y matrices de confusión de
+validación. Nunca sube imágenes ni recortes.
+
+### Artefactos generados
+
+```text
+models/
+├── splits.json        # partición por recorte (train/val/test)
+├── normalizer.json    # media y desviación estándar de train
+├── sweep_ann.csv      # métricas locales del barrido ANN
+├── sweep_svm.csv      # métricas locales del barrido SVM
+├── best_ann.yaml      # mejor configuración ANN por val/macro_f1
+├── best_svm.yaml      # mejor configuración SVM por val/macro_f1
+├── ann.pt             # pesos de la ANN (modo final)
+├── svm.joblib         # modelo SVM (modo final)
+├── config_ann.yaml    # configuración efectiva ANN (modo final)
+└── config_svm.yaml    # configuración efectiva SVM (modo final)
+```
+
+Si cambia el conjunto de recortes, borra `models/splits.json` para forzar una
+nueva partición. Si el archivo tiene el formato antiguo basado en personas,
+`train.py` lo detecta y lo regenera automáticamente.
+
+## Opciones de la CLI de preparación
 
 ```bash
 python features.py <etapa> [--config config.yaml] [--overwrite]
@@ -210,17 +383,24 @@ Todos los parámetros relevantes se encuentran en `config.yaml`:
   hombros.
 - `patch`: tamaño y geometría del parche de pecho.
 - `color`: rangos HSV y fracción mínima para etiquetar.
-- `classes`: clases consideradas por la etapa `split`.
+- `classes`: clases consideradas por las etapas de preparación y entrenamiento.
 - `split`: proporciones de train, val y test.
 - `augment`: cantidad de copias y parámetros de las transformaciones.
+- `ann`: dispositivo, valores por defecto y early stopping de la ANN.
+- `svm`: valores por defecto de la SVM.
+- `sweep`: método, métrica objetivo, espacios de búsqueda y número de corridas.
+- `wandb`: proyecto, entidad, grupos y modo de Weights & Biases.
 
 Las rutas relativas de `paths` se resuelven respecto del archivo de
 configuración, no del directorio desde donde se ejecuta el comando.
 
 ## Reproducibilidad e idempotencia
 
-- Las particiones usan `seed` de `config.yaml`, por lo que una misma
-  configuración produce siempre la misma división por foto.
+- Las particiones de `features.py` usan `seed` de `config.yaml`, por lo que una
+  misma configuración produce siempre la misma división por foto.
+- La partición de `train.py` también usa `seed`: se guarda en
+  `models/splits.json` y se reutiliza en todas las ejecuciones posteriores.
+- `train.py` fija las semillas de Python, NumPy y PyTorch al iniciar.
 - Cada copia aumentada usa un generador sembrado con `seed`, el CRC32 del
   nombre del recorte y el índice de la copia. Re-ejecutar con `--overwrite`
   produce exactamente las mismas imágenes.
@@ -231,9 +411,10 @@ configuración, no del directorio desde donde se ejecuta el comando.
 
 ```bash
 pytest -q
-ruff check features.py tests/test_features.py
-flake8 features.py tests/test_features.py
+ruff check features.py train.py tests/
+flake8 features.py train.py tests/
 ```
 
-Las pruebas usan imágenes sintéticas y no descargan modelos ni ejecutan
-entrenamientos.
+Las pruebas de `features.py` usan imágenes sintéticas y no descargan modelos.
+Las pruebas de `train.py` usan datos temporales y, si `torch` no está
+instalado, omiten únicamente la prueba de probabilidades de la ANN.

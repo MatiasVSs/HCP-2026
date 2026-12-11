@@ -2,6 +2,8 @@ seed: 42
 paths:
   input_dir: data
   output_dir: dataset
+  crops_dir: dataset/crops
+  models_dir: models
 detector:
   weights: yolov8s-pose.pt
   imgsz: 1280
@@ -19,7 +21,7 @@ color:
   ranges:
     hpc: {lo: [125, 40, 80], hi: [160, 255, 255]}
     bigdata: {lo: [82, 60, 60], hi: [108, 255, 255]}
-classes: [hpc, bigdata, ninguno]
+classes: [hpc, bigdata]
 split: {train: 0.6, val: 0.2, test: 0.2}
 augment:
   copies_per_crop: 3
@@ -34,3 +36,56 @@ augment:
   hue_shift: 2
   noise_sigma: [0, 8]
   blur_p: 0.3
+ann:
+  device: auto
+  defaults:
+    lr: 0.001
+    batch_size: 32
+    hidden_layers: 2
+    hidden_units: 64
+    dropout: 0.2
+    weight_decay: 0.0001
+    epochs: 80
+  early_stopping:
+    enabled: true
+    patience: 15
+    min_delta: 0.0
+svm:
+  defaults:
+    kernel: rbf
+    C: 1.0
+    gamma: scale
+    class_weight: balanced
+sweep:
+  count:
+    ann: 30
+    svm: null
+  ann:
+    method: bayes
+    metric: {name: val/macro_f1, goal: maximize}
+    parameters:
+      lr: {distribution: log_uniform_values, min: 0.0001, max: 0.01}
+      batch_size: {values: [16, 32, 64]}
+      hidden_layers: {values: [1, 2, 3]}
+      hidden_units: {values: [32, 64, 128]}
+      dropout: {distribution: uniform, min: 0.0, max: 0.5}
+      weight_decay:
+        distribution: log_uniform_values
+        min: 0.000001
+        max: 0.001
+      epochs: {values: [40, 80, 120]}
+  svm:
+    method: grid
+    metric: {name: val/macro_f1, goal: maximize}
+    parameters:
+      kernel: {values: [linear, rbf]}
+      C: {values: [0.1, 1.0, 10.0, 100.0]}
+      gamma: {values: [scale, auto, 0.001, 0.01, 0.1]}
+      class_weight: {values: [none, balanced]}
+wandb:
+  mode: online
+  entity: null
+  project: hcp-2026
+  groups:
+    ann: ann-sweep
+    svm: svm-sweep
