@@ -191,7 +191,7 @@ export default function App() {
     return () => { cancelled = true; setLiveBoxes((b) => ({ ...b, dets: [] })); };
   }, [screen, cameraReady, liveOn]);
 
-  const goHome = () => { setError(""); setScreen("intro"); };
+  const goIntro = () => { setError(""); setScreen("intro"); };
   const goStart = () => { setError(""); setScreen("home"); };
   const nav = (s) => { setError(""); setScreen(s); };
 
@@ -235,7 +235,7 @@ export default function App() {
             <div className="intro-overlay" />
             <div className="intro-content">
               <motion.p className="intro-kicker" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.7 }}>
-                HCP 2026 • Visión por computadora
+                HPC 2026 • Visión por computadora
               </motion.p>
               <motion.h1 className="brand-title" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.8 }}>
                 Shi<span className="brand-r">R</span>t Happens
@@ -268,7 +268,7 @@ export default function App() {
             transition={{ duration: 0.5 }}
           >
             <header className="topbar">
-              <button className="brand-mark" onClick={goHome}>
+              <button className="brand-mark" onClick={goIntro}>
                 Shi<span className="brand-r">R</span>t Happens
               </button>
               <nav className="topnav">
@@ -315,26 +315,6 @@ export default function App() {
                       </motion.button>
                     </div>
                   </div>
-
-                  {items.length > 0 && (
-                    <div className="home-preview">
-                      <div className="section-head">
-                        <div>
-                          <p className="eyebrow">Tus imágenes</p>
-                          <h3 className="section-title">Galería de análisis</h3>
-                        </div>
-                        <p className="section-note">Haz clic en una imagen para ver su clasificación.</p>
-                      </div>
-                      <div className="home-buttons">
-                        <motion.button className="home-btn home-btn-live" onClick={() => nav("live")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
-                          Identificar en vivo
-                        </motion.button>
-                        <motion.button className="home-btn home-btn-file" onClick={() => nav("file")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
-                          Identificar archivo
-                        </motion.button>
-                      </div>
-                    </div>
-                  )}
                 </motion.div>
               )}
 
@@ -369,7 +349,7 @@ export default function App() {
                         {items.length === 0
                           ? "Aún no hay imágenes."
                           : items.length < 4
-                          ? `${items.length} imagen(es). Al llegar a 4 se activa el carrusel.`
+                          ? `${items.length} ${items.length === 1 ? "imagen" : "imágenes"}. Al llegar a 4 se activa el carrusel.`
                           : `${items.length} imágenes • carrusel activo`}
                       </p>
                     </div>
@@ -451,7 +431,7 @@ export default function App() {
                           <>
                             <div className="result-summary">
                               <span className="big-number">{videoResult.people ?? videoResult.detections?.length ?? 0}</span>
-                              <span className="muted">persona(s)</span>
+                              <span className="muted">{(videoResult.people ?? videoResult.detections?.length ?? 0) === 1 ? "persona" : "personas"}</span>
                             </div>
                             <p className="muted">{summaryFor(videoResult)}</p>
                             <div className="detections-list">
@@ -491,7 +471,7 @@ export default function App() {
                     <div>
                       <p className="eyebrow">Dataset</p>
                       <h2 className="page-title">Imágenes de entrenamiento</h2>
-                      <p className="home-sub">Una vista rápida del tipo de imágenes usadas para entrenar/validar el modelo. (Muestras de demostración visual).</p>
+                      <p className="home-sub">Imágenes de ejemplo con fines ilustrativos. No son el dataset real de entrenamiento.</p>
                     </div>
                   </div>
                   <TrainingGallery items={TRAINING_SAMPLES} />
@@ -501,7 +481,7 @@ export default function App() {
 
             <footer className="footer">
               <span>Shi<span className="brand-r">R</span>t Happens</span>
-              <span className="muted">HCP-2026 • YOLO pose + HSV • FastAPI + React</span>
+              <span className="muted">HPC 2026 • Detección de personas y color de camiseta</span>
             </footer>
           </motion.section>
         )}
@@ -529,7 +509,7 @@ function ResultCard({ item }) {
             <p className="result-summary-text">{summaryFor(result)}</p>
             <div className="result-summary">
               <span className="big-number">{result?.people ?? 0}</span>
-              <span className="muted">persona(s) detectada(s)</span>
+              <span className="muted">{(result?.people ?? 0) === 1 ? "persona detectada" : "personas detectadas"}</span>
             </div>
             <div className="detections-list">
               {(result?.detections || []).length ? (

@@ -99,7 +99,6 @@ export default function ParticleRevealImage({ src, alt = "" }) {
 
   return (
     <div ref={wrapRef} className="particle-image-wrap">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={src} alt={alt} className={`particle-image ${ready ? "show" : ""}`} />
       <canvas ref={canvasRef} className={`particle-canvas ${ready ? "hide" : ""}`} />
     </div>
