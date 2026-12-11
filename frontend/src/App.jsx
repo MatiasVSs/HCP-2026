@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import GradientASCII from "./components/GradientASCII";
+import LineWaves from "./components/LineWaves";
 import PathLoader from "./components/PathLoader";
 import PressHoldButton from "./components/PressHoldButton";
 import CircularCarousel from "./components/CircularCarousel";
@@ -81,29 +81,6 @@ export default function App() {
     else stop();
     return () => {};
   }, [screen]);
-  // Auto-analysis of frames every 3 seconds when on live screen
-  useEffect(() => {
-    if (screen !== "live") return;
-    const id = setInterval(async () => {
-      if (!cameraReady || isProcessing) return;
-      try {
-        // Capture current video frame
-        const video = videoRef.current;
-        if (!video) return;
-        const canvas = document.createElement("canvas");
-        canvas.width = video.videoWidth || 640;
-        canvas.height = video.videoHeight || 480;
-        const ctx = canvas.getContext("2d");
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
-      } catch (err) {
-        console.error(err);
-        return null;
-      }
-    }, 3000);
-    return () => clearInterval(id);
-  }, [screen, cameraReady, isProcessing, videoRef]);
-
 
   useEffect(() => () => {
     if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
@@ -199,28 +176,29 @@ export default function App() {
             transition={{ duration: 0.6 }}
           >
             <div className="intro-bg">
-<GradientASCII
-                colors={["#1e3fd8","#f6f8ff","#a5d8ff","#38bdf8"]}
-                shape="horizon"
-                characters=" =+xX0S8#@"
-                cellSize={18}
-                density={0.8}
-                glyphOpacity={0.85}
-                glow={0.2}
-                depthOfField={0}
-                flicker={0.2}
-                softness={0.5}
-                scale={1}
-                flow={0.5}
-                speed={1}
-                gradientOpacity={0.9}
-                grain={0.08}
-                variation={0}
-                mouseInteraction
-                scrambleRadius={0.1}
-                clickEffect="wave"
+              <LineWaves
+                color1="#f5efff"
+                color2="#c084fc"
+                color3="#ffffff"
+                speed={0.28}
+                lineCount={72}
+                lineWidth={1.2}
+                highlight={1}
+                warpIntensity={1}
+                rotation={-33}
+                enableMouseInteraction
+                colorCycleSpeed={0.8}
+                glow={0.7}
+                brightness={1}
+                highlightWidth={1}
+                warpScale={1}
+                edgeFade={0.15}
+                mouseInfluence={1.8}
+                clickRipple
                 intro
-                lightMode={false} />
+                lightMode={false}
+                opacity={1}
+              />
             </div>
             <div className="intro-overlay" />
             <div className="intro-content">
@@ -315,16 +293,14 @@ export default function App() {
                         </div>
                         <p className="section-note">Haz clic en una imagen para ver su clasificación.</p>
                       </div>
-                      <div className="home-thumbs-preview">
-                        {items.map((it, i) => (
-                          <motion.key key={it.id} className="home-thumb-preview">
-                            <img src={it.src} alt={it.name || "Imagen"} 
-                              style={{ width: 88, height: 88, objectFit: 'cover', borderRadius: 10, margin: 4 }} />
-                          </motion.key>
-                        ))}
+                      <div className="home-buttons">
+                        <motion.button className="home-btn home-btn-live" onClick={() => nav("live")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
+                          Identificar en vivo
+                        </motion.button>
+                        <motion.button className="home-btn home-btn-file" onClick={() => nav("file")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
+                          Identificar archivo
+                        </motion.button>
                       </div>
-                      <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
-                      {selectedItem && <ResultCard item={selectedItem} />}
                     </div>
                   )}
                 </motion.div>

@@ -30,12 +30,10 @@ export default function CircularCarousel({
 
   useEffect(() => {
     if (count === 0) return;
-    // Poner imagen central por defecto cuando hay 3 o más (siempre una en el medio)
-    const center = Math.floor(count / 2);
-    setActiveIndex(center);
+    setActiveIndex((i) => Math.min(i, count - 1));
   }, [count]);
 
-  const radius = useMemo(() => Math.max(180, Math.min(cardWidth * (count < 8 ? 1.3 : 1.8), 400)), [cardWidth, count]);
+  const radius = useMemo(() => Math.max(180, cardWidth * (count < 6 ? 1.1 : 1.5)), [cardWidth, count]);
 
   if (count === 0) {
     return (
@@ -77,7 +75,7 @@ export default function CircularCarousel({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
-      <div className="circular-stage" style={{ minHeight: radius * 1.3 + cardWidth * 0.6, overflow: 'visible' }}>
+      <div className="circular-stage" style={{ minHeight: radius * 1.3 + cardWidth * 0.6 }}>
         {items.map((item, index) => {
           // relative position around the ring
           const offset = (index - activeIndex + count) % count;
@@ -88,8 +86,6 @@ export default function CircularCarousel({
           const scale = 0.72 + ((z + 1) / 2) * 0.38;
           const opacity = 0.35 + ((z + 1) / 2) * 0.65;
           const isFront = offset === 0;
-          // Rotate sutil basado en posición horizontal
-          const rotate = (Math.abs(x) / radius) * 6 * (x < 0 ? 1 : -1);
 
           return (
             <motion.button
@@ -101,7 +97,7 @@ export default function CircularCarousel({
                 y,
                 scale,
                 opacity,
-                zIndex: Math.round((1 - z) * 100),
+                zIndex: Math.round((z + 1) * 100),
                 rotate: (x / radius) * -6,
               }}
               transition={{ type: "spring", stiffness: 120, damping: 20 }}
