@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import "./CircularCarousel.css";
 
 /**
@@ -35,7 +35,6 @@ export default function CircularCarousel({
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = items.length;
-  const safeCount = Math.max(count, 1);
 
   useEffect(() => {
     if (count < 4 || paused) return;
