@@ -8,6 +8,7 @@ Exposes the following endpoints:
 
 from __future__ import annotations
 
+import functools
 import io
 import json
 import tempfile
@@ -39,17 +40,46 @@ async def health_check():
     return {"status": "ok", "service": "HPC-2026 Classification API"}
 
 
+BASE = Path(__file__).resolve().parent
+
+
+@functools.lru_cache(maxsize=1)
 def _get_cfg() -> dict[str, Any]:
-    """Carga y cachea la configuración."""
-    cfg = features.load_config("config.yaml")
-    return cfg
+    return features.load_config(BASE / "config.yaml")
 
 
+@functools.lru_cache(maxsize=1)
 def _get_model() -> Any:
-    """Carga y cachea el modelo de pose de Ultralytics."""
-    cfg = _get_cfg()
-    model = features._load_pose_model(cfg["detector"]["weights"])
-    return model
+    weights = BASE / _get_cfg()["detector"]["weights"]
+    return features._load_pose_model(weights if weights.exists() else _get_cfg()["detector"]["weights"])
+
+
+@functools.lru_cache(maxsize=1)
+def _get_classifier() -> tuple[Any, dict[str, Any], list[str]]:
+    """Carga la ANN entrenada (models/ann.pt) y su normalizador."""
+    import torch
+
+    import train
+
+    models_dir = BASE / _get_cfg()["paths"]["models_dir"]
+    payload = torch.load(models_dir / "ann.pt", map_location="cpu")
+    classes = list(payload["classes"])
+    net = train.build_ann_model(
+        payload["input_dim"], payload["hidden_sizes"], payload["dropout"], len(classes)
+    )
+    net.load_state_dict(payload["state_dict"])
+    net.eval()
+    return net, features.load_standardizer(models_dir / payload["normalizer"]), classes
+
+
+def _classify_patch(patch: np.ndarray) -> tuple[str, float]:
+    import train
+
+    net, normalizer, classes = _get_classifier()
+    x = features.apply_standardizer(features.extract(patch)[None, :], normalizer)
+    probs = train.predict_proba_ann(net, x)[0]
+    idx = int(np.argmax(probs))
+    return classes[idx], float(probs[idx])
 
 
 def _process_image_bytes(image_bytes: bytes) -> dict[str, Any]:
@@ -57,13 +87,10 @@ def _process_image_bytes(image_bytes: bytes) -> dict[str, Any]:
     cfg = _get_cfg()
     model = _get_model()
 
-    # Decodificar imagen
-    nparr = np.frombuffer(image_bytes, np.uint8)
-    image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    image = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if image is None:
         return {"error": "No se pudo decodificar la imagen"}
 
-    # Ejecutar detección de pose
     results = model.predict(
         source=image,
         imgsz=int(cfg["detector"]["imgsz"]),
@@ -71,75 +98,33 @@ def _process_image_bytes(image_bytes: bytes) -> dict[str, Any]:
         verbose=False,
     )
 
-    result = {
-        "people": 0,
-        "detections": [],
-    }
-
+    result: dict[str, Any] = {"people": 0, "detections": []}
     if not results:
         return result
 
-    r = results[0]
-    points, confidences = features._keypoints_from_result(r)
+    points, confidences = features._keypoints_from_result(results[0])
     if points is None or confidences is None:
         return result
 
-    min_conf = float(cfg["detector"]["min_shoulder_conf"])
-    min_px = float(cfg["detector"]["min_shoulder_px"])
     out_size = int(cfg["patch"]["out_size"])
-
     for person_index in range(points.shape[0]):
-        person_conf = confidences[person_index]
-        # Verificar confianza de hombros
-        values = np.asarray(person_conf, dtype=float).reshape(-1)
-        if values.size <= max(features.SHOULDER_KEYPOINTS):
-            continue
-        shoulders = values[list(features.SHOULDER_KEYPOINTS)]
-        if not (np.all(np.isfinite(shoulders)) and np.all(shoulders >= min_conf)):
-            continue
-        shoulder_width = float(
-            np.linalg.norm(points[person_index][1] - points[person_index][0])
+        box = features.chest_patch_box(
+            image.shape, points[person_index], confidences[person_index], cfg
         )
-        if not np.isfinite(shoulder_width) or shoulder_width < min_px:
+        if box is None:
             continue
-
-        # Calcular recorte de pecho
-        patch_cfg = cfg["patch"]
-        center_x = float(points[person_index][:, 0].mean())
-        center_y = float(points[person_index][:, 1].mean())
-        y_top = center_y + float(patch_cfg["y_offset_factor"]) * shoulder_width
-        width = float(patch_cfg["width_factor"]) * shoulder_width
-        height = float(patch_cfg["height_factor"]) * shoulder_width
-
-        img_h, img_w = image.shape[:2]
-        x1 = int(round(center_x - width / 2.0))
-        x2 = int(round(center_x + width / 2.0))
-        y1 = int(round(y_top))
-        y2 = int(round(y_top + height))
-
-        x1 = min(max(x1, 0), img_w)
-        x2 = min(max(x2, 0), img_w)
-        y1 = min(max(y1, 0), img_h)
-        y2 = min(max(y2, 0), img_h)
-
-        if x2 - x1 < min_px or y2 - y1 < min_px:
-            continue
-
-        crop = image[y1:y2, x1:x2]
-        if crop.size == 0:
-            continue
-
-        label = features.hsv_label(crop, cfg)
-
-        # Redimensionar parche
-        patch = features.resize_patch(crop, out_size)
+        x1, y1, x2, y2 = box
+        patch = features.resize_patch(image[y1:y2, x1:x2], out_size)
+        label, score = _classify_patch(patch)
+        shoulders = points[person_index][list(features.SHOULDER_KEYPOINTS)]
 
         result["people"] += 1
         result["detections"].append(
             {
                 "index": person_index,
                 "label": label,
-                "shoulder_width_px": round(shoulder_width, 2),
+                "confidence": round(score, 4),
+                "shoulder_width_px": round(float(np.linalg.norm(shoulders[1] - shoulders[0])), 2),
                 "box": {"x1": x1, "y1": y1, "x2": x2, "y2": y2},
                 "patch_size": list(patch.shape[:2]),
             }
@@ -157,6 +142,8 @@ async def analyze_image(file: UploadFile = File(...)):
         return JSONResponse(status_code=400, content={"error": str(exc)})
 
     result = _process_image_bytes(image_bytes)
+    if "error" in result:
+        return JSONResponse(status_code=400, content=result)
     return JSONResponse(content=result)
 
 
