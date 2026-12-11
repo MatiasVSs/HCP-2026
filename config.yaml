@@ -21,7 +21,7 @@ color:
   ranges:
     hpc: {lo: [125, 40, 80], hi: [160, 255, 255]}
     bigdata: {lo: [82, 60, 60], hi: [108, 255, 255]}
-classes: [hpc, bigdata, ninguno]
+classes: [hpc, bigdata]
 split: {train: 0.6, val: 0.2, test: 0.2}
 augment:
   copies_per_crop: 3
