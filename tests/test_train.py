@@ -87,16 +87,38 @@ def test_ann_probabilities_sum_to_one() -> None:
         input_dim=features.HIST_SIZE,
         hidden_sizes=[32, 16],
         dropout=0.1,
-        num_classes=3,
     )
     rng = np.random.default_rng(0)
     X = rng.normal(size=(7, features.HIST_SIZE)).astype(np.float32)
 
     probabilities = train.predict_proba_ann(model, X, device="cpu")
 
-    assert probabilities.shape == (7, 3)
+    assert probabilities.shape == (7, 2)
     assert np.allclose(probabilities.sum(axis=1), 1.0, atol=1e-5)
     assert np.all(probabilities >= 0.0)
+
+
+def test_collect_records_ignores_extra_classes(
+    tmp_path: Path,
+    cfg: dict,
+) -> None:
+    """train.py solo usa hpc/bigdata, aunque la config declare `ninguno`."""
+    cfg = {
+        **cfg,
+        "paths": dict(cfg["paths"]),
+        "classes": ["hpc", "bigdata", "ninguno"],
+    }
+    crops = tmp_path / "crops"
+    cfg["paths"]["crops_dir"] = str(crops)
+    for class_name in ("hpc", "bigdata", "ninguno"):
+        _write_image(crops / class_name / "img_000.jpg")
+
+    records = train.collect_image_records(cfg)
+
+    assert train.TRAIN_CLASSES == ("hpc", "bigdata")
+    assert {record.class_name for record in records} == {"hpc", "bigdata"}
+    assert {record.label for record in records} == {0, 1}
+    assert not any("ninguno" in record.key for record in records)
 
 
 def test_augment_only_applies_to_train(

@@ -28,6 +28,7 @@ import yaml
 import features
 
 SPLIT_NAMES = ("train", "val", "test")
+TRAIN_CLASSES = ("hpc", "bigdata")
 MODEL_CHOICES = ("ann", "svm", "all")
 WANDB_MODES = ("online", "offline", "disabled")
 CSV_FIELDS = (
@@ -162,17 +163,27 @@ def merge_defaults(
 
 
 def class_index_map(cfg: dict[str, Any]) -> dict[str, int]:
-    """Mapea el nombre de cada clase a su índice."""
+    """Mapea cada clase de entrenamiento a su índice.
 
-    return {name: index for index, name in enumerate(cfg["classes"])}
+    Solo se usan `TRAIN_CLASSES` (`hpc`=0, `bigdata`=1); cualquier otra
+    clase declarada en la configuración (p. ej. `ninguno`) se ignora.
+    """
+    return {name: index for index, name in enumerate(TRAIN_CLASSES)}
 
 
 def collect_image_records(cfg: dict[str, Any]) -> list[ImageRecord]:
-    """Recolecta los recortes de las carpetas de clase configuradas."""
+    """Recolecta los recortes de las carpetas de clase de entrenamiento."""
+    configured = [str(name) for name in cfg.get("classes", [])]
+    extra = [name for name in configured if name not in TRAIN_CLASSES]
+    if extra:
+        print(
+            f"Aviso: train.py solo usa {list(TRAIN_CLASSES)}; "
+            f"se ignoran {extra} de la configuración."
+        )
     mapping = class_index_map(cfg)
     root = crops_dir(cfg)
     records: list[ImageRecord] = []
-    for class_name in cfg["classes"]:
+    for class_name in TRAIN_CLASSES:
         directory = root / class_name
         if not directory.is_dir():
             print(f"Aviso: no existe la carpeta de clase {directory}")
@@ -356,7 +367,7 @@ def validate_training_classes(
     y_train: np.ndarray,
     class_names: Sequence[str],
 ) -> None:
-    """Exige que train contenga todas las clases configuradas."""
+    """Exige que train contenga `hpc` y `bigdata`."""
     expected = set(range(len(class_names)))
     present = set(int(value) for value in np.unique(y_train))
     missing = sorted(expected - present)
@@ -370,12 +381,13 @@ def validate_training_classes(
 
 def build_prepared_data(cfg: dict[str, Any]) -> PreparedData:
     """Carga recortes, crea/reutiliza la partición y normaliza con train."""
+    class_names = list(TRAIN_CLASSES)
     records = collect_image_records(cfg)
     splits_path = models_dir(cfg) / "splits.json"
     splits = load_or_create_splits(records, splits_path, cfg)
 
-    table = split_counts(records, splits, cfg["classes"])
-    log_split_summary(cfg["classes"], table)
+    table = split_counts(records, splits, class_names)
+    log_split_summary(class_names, table)
 
     raw_train, y_train_raw, _ = build_feature_matrix(
         cfg,
@@ -408,7 +420,7 @@ def build_prepared_data(cfg: dict[str, Any]) -> PreparedData:
     )
     if X_val.shape[0] == 0:
         raise SystemExit("El conjunto de validación quedó vacío.")
-    validate_training_classes(y_train, cfg["classes"])
+    validate_training_classes(y_train, class_names)
 
     print(
         f"Train normalizado: {X_train.shape[0]} muestras, "
@@ -423,7 +435,7 @@ def build_prepared_data(cfg: dict[str, Any]) -> PreparedData:
         X_val=X_val,
         y_val=y_val,
         normalizer=normalizer,
-        class_names=list(cfg["classes"]),
+        class_names=class_names,
         split_counts=table,
     )
 
@@ -595,7 +607,7 @@ def build_ann_model(
     input_dim: int,
     hidden_sizes: Sequence[int],
     dropout: float,
-    num_classes: int = 3,
+    num_classes: int = len(TRAIN_CLASSES),
 ) -> Any:
     """Construye un MLP pequeño con ReLU y dropout opcional."""
     import torch.nn as nn
