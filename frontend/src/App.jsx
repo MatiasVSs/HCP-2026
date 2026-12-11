@@ -1,525 +1,549 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import LineWaves from "./components/LineWaves";
+import PathLoader from "./components/PathLoader";
+import PressHoldButton from "./components/PressHoldButton";
+import CircularCarousel from "./components/CircularCarousel";
+import ParticleRevealImage from "./components/ParticleRevealImage";
 import "./App.css";
 
-const SAMPLE_IMAGES = [
-  {
-    id: "sample-1",
-    src: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80",
-    name: "Ejemplo 1",
-    label: "demo",
-  },
-  {
-    id: "sample-2",
-    src: "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=900&q=80",
-    name: "Ejemplo 2",
-    label: "demo",
-  },
-  {
-    id: "sample-3",
-    src: "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=900&q=80",
-    name: "Ejemplo 3",
-    label: "demo",
-  },
+const TRAINING_SAMPLES = [
+  { id: "train-1", src: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80", name: "Muestra 01", label: "hpc" },
+  { id: "train-2", src: "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=900&q=80", name: "Muestra 02", label: "bigdata" },
+  { id: "train-3", src: "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=900&q=80", name: "Muestra 03", label: "hpc" },
+  { id: "train-4", src: "https://images.unsplash.com/photo-1562157873-818bc0726f68?auto=format&fit=crop&w=900&q=80", name: "Muestra 04", label: "bigdata" },
+  { id: "train-5", src: "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=900&q=80", name: "Muestra 05", label: "hpc" },
+  { id: "train-6", src: "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80", name: "Muestra 06", label: "bigdata" },
 ];
 
-function labelTone(label) {
-  if (!label) return "neutral";
-  const v = label.toLowerCase();
-  if (v.includes("hpc") || v.includes("lila")) return "hpc";
-  if (v.includes("big") || v.includes("teal")) return "bigdata";
-  if (v.includes("review")) return "review";
+function toneFor(label) {
+  const v = (label || "").toLowerCase();
+  if (v.includes("hpc") || v.includes("lila") || v.includes("morado")) return "hpc";
+  if (v.includes("big") || v.includes("teal") || v.includes("verde")) return "bigdata";
+  if (v.includes("review") || v.includes("unknown")) return "review";
   return "neutral";
 }
 
-function App() {
-  const [mode, setMode] = useState("image");
+function summaryFor(result) {
+  if (!result) return "Aún no hay clasificación para esta imagen.";
+  const n = result.people ?? result.detections?.length ?? 0;
+  if (n === 0) return "No se detectaron personas en la imagen. Prueba con otra foto donde el torso sea visible.";
+  const labels = (result.detections || []).map((d) => d.label);
+  const hpc = labels.filter((l) => toneFor(l) === "hpc").length;
+  const big = labels.filter((l) => toneFor(l) === "bigdata").length;
+  const other = labels.length - hpc - big;
+  const parts = [];
+  if (hpc) parts.push(`${hpc} HPC`);
+  if (big) parts.push(`${big} Big Data`);
+  if (other) parts.push(`${other} en revisión`);
+  return `Se detectó ${n} persona${n === 1 ? "" : "s"}. Clasificación: ${parts.join(", ") || "sin etiqueta"}.`;
+}
+
+export default function App() {
+  const [screen, setScreen] = useState("intro"); // intro | home | live | file | training
   const [items, setItems] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [status, setStatus] = useState("Listo para analizar");
-  const [videoResult, setVideoResult] = useState(null);
+  const [status, setStatus] = useState("Listo");
   const [error, setError] = useState("");
+  const [videoResult, setVideoResult] = useState(null);
+  const [cameraReady, setCameraReady] = useState(false);
   const videoRef = useRef(null);
-  const fileInputRef = useRef(null);
   const streamRef = useRef(null);
+  const fileInputRef = useRef(null);
 
+  const selectedItem = items.find((i) => i.id === selectedId) || null;
+
+  // camera management
   useEffect(() => {
-    async function startCamera() {
+    async function start() {
+      if (screen !== "live") return;
       try {
-        if (mode !== "video") return;
         if (streamRef.current) return;
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-        }
+        setCameraReady(true);
+        if (videoRef.current) videoRef.current.srcObject = stream;
       } catch (err) {
         console.error(err);
         setError("No se pudo acceder a la cámara. Revisa permisos del navegador.");
       }
     }
-    function stopCamera() {
+    function stop() {
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
       }
+      setCameraReady(false);
       if (videoRef.current) videoRef.current.srcObject = null;
     }
+    if (screen === "live") start();
+    else stop();
+    return () => {};
+  }, [screen]);
 
-    if (mode === "video") startCamera();
-    else stopCamera();
-
-    return () => {
-      // stop only when unmounting; mode switches handled above
-    };
-  }, [mode]);
-
-  useEffect(() => {
-    return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-      }
-    };
+  useEffect(() => () => {
+    if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
   }, []);
 
-  const carouselItems = useMemo(() => {
-    const base = items.length > 0 ? items : SAMPLE_IMAGES;
-    // Duplicate for seamless loop
-    return [...base, ...base].map((item, index) => ({ ...item, _key: `${item.id}-${index}` }));
-  }, [items]);
-
-  const selectedItem = items.find((i) => i.id === selectedId) || items[items.length - 1] || null;
-
-  const handlePickImages = () => {
-    fileInputRef.current?.click();
-  };
-
-  const analyzeFile = async (file) => {
+  const analyzeFile = async (file, endpoint = "/analyze-image") => {
     const formData = new FormData();
     formData.append("file", file);
-    const resp = await fetch("/analyze-image", {
-      method: "POST",
-      body: formData,
-    });
+    const resp = await fetch(endpoint, { method: "POST", body: formData });
     if (!resp.ok) {
       let detail = "Error en la clasificación";
-      try {
-        const err = await resp.json();
-        detail = err.detail || err.error || detail;
-      } catch {
-        // ignore
-      }
+      try { const err = await resp.json(); detail = err.detail || err.error || detail; } catch {}
       throw new Error(detail);
     }
     return resp.json();
   };
 
-  const handleImageChange = async (e) => {
+  const handleFiles = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
-
     setError("");
-    setIsProcessing(true);
-    setStatus(`Analizando ${files.length} imagen${files.length > 1 ? "es" : ""}...`);
-
     for (const file of files) {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const src = URL.createObjectURL(file);
-      const placeholder = {
-        id,
-        src,
-        name: file.name,
-        result: null,
-        loading: true,
-      };
+      const placeholder = { id, src, name: file.name, result: null, loading: true, error: null };
       setItems((prev) => [...prev, placeholder]);
       setSelectedId(id);
-
+      setIsProcessing(true);
+      setStatus("Analizando imagen...");
       try {
         const result = await analyzeFile(file);
-        setItems((prev) =>
-          prev.map((it) => (it.id === id ? { ...it, result, loading: false } : it))
-        );
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, result, loading: false } : it)));
       } catch (err) {
         console.error(err);
-        setItems((prev) =>
-          prev.map((it) =>
-            it.id === id ? { ...it, loading: false, error: err.message || "Error" } : it
-          )
-        );
-        setError(err.message || "Error al analizar la imagen");
+        setError(err.message || "Error al analizar imagen");
+        setItems((prev) => prev.map((it) => (it.id === id ? { ...it, loading: false, error: err.message } : it)));
+      } finally {
+        setIsProcessing(false);
+        setStatus("Listo");
       }
     }
-
-    setIsProcessing(false);
-    setStatus("Listo para analizar");
-    // reset input so same file can be selected again
     e.target.value = "";
   };
 
-  const handleStartVideo = async () => {
-    if (!videoRef.current) return;
-    setError("");
-    setStatus("Capturando video (3s)...");
-    setIsProcessing(true);
-    setVideoResult(null);
-
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = videoRef.current.videoWidth || 640;
-      canvas.height = videoRef.current.videoHeight || 480;
-      const ctx = canvas.getContext("2d");
-      const duration = 3000;
-      const intervalId = setInterval(() => {
-        if (videoRef.current) ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      }, 100);
-
-      setTimeout(async () => {
-        clearInterval(intervalId);
-        try {
-          ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-          const file = new File([blob], "webcam_frame3s.jpg", { type: "image/jpeg" });
-          const formData = new FormData();
-          formData.append("file", file);
-          formData.append("duration_seconds", "3");
-
-          const resp = await fetch("/analyze-video-buffer", { method: "POST", body: formData });
-          if (!resp.ok) {
-            let detail = "Error en el análisis de video";
-            try {
-              const err = await resp.json();
-              detail = err.detail || err.error || detail;
-            } catch {}
-            throw new Error(detail);
-          }
-          const result = await resp.json();
-          setVideoResult(result);
-          setStatus("Listo para analizar");
-        } catch (err) {
-          console.error(err);
-          setError(err.message || "Error al analizar video");
-          setStatus("Error");
-        } finally {
-          setIsProcessing(false);
-        }
-      }, duration);
-    } catch (err) {
-      console.error(err);
-      setError(err.message || "Error al iniciar captura");
-      setStatus("Error");
-      setIsProcessing(false);
-    }
+  const captureFrameBlob = async () => {
+    const video = videoRef.current;
+    const canvas = document.createElement("canvas");
+    canvas.width = video?.videoWidth || 640;
+    canvas.height = video?.videoHeight || 480;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
   };
 
-  const handleClassifyLastFrame = async () => {
+  const handleLiveCapture = async () => {
     if (!videoRef.current) return;
     setError("");
-    setStatus("Analizando frame...");
     setIsProcessing(true);
+    setStatus("Analizando frame en vivo...");
     try {
-      const canvas = document.createElement("canvas");
-      canvas.width = videoRef.current.videoWidth || 640;
-      canvas.height = videoRef.current.videoHeight || 480;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-      const file = new File([blob], "webcam_frame.jpg", { type: "image/jpeg" });
+      const blob = await captureFrameBlob();
+      const file = new File([blob], `live-${Date.now()}.jpg`, { type: "image/jpeg" });
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      const src = URL.createObjectURL(file);
+      setItems((prev) => [...prev, { id, src, name: "Captura en vivo", result: null, loading: true, error: null }]);
+      setSelectedId(id);
       const result = await analyzeFile(file);
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, result, loading: false } : it)));
       setVideoResult(result);
-      setStatus("Listo para analizar");
     } catch (err) {
       console.error(err);
       setError(err.message || "Error al analizar frame");
-      setStatus("Error");
     } finally {
       setIsProcessing(false);
+      setStatus("Listo");
     }
   };
 
+  const goHome = () => setScreen("home");
+  const nav = (s) => { setError(""); setScreen(s); };
+
   return (
     <div className="app">
-      <div className="ambient ambient-a" />
-      <div className="ambient ambient-b" />
-
-      <header className="hero">
-        <motion.p
-          className="eyebrow"
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          HCP 2026 • Visión por computadora
-        </motion.p>
-        <motion.h1
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.05 }}
-        >
-          Clasificación de equipos
-          <span className="hero-accent"> en movimiento.</span>
-        </motion.h1>
-        <motion.p
-          className="hero-sub"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
-        >
-          Sube imágenes y observa cómo se integran al carrusel. Detectamos personas y
-          clasificamos por color de camiseta (HPC / Big Data).
-        </motion.p>
-
-        <motion.div
-          className="hero-actions"
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.15 }}
-        >
-          <motion.button
-            className={`pill-btn ${mode === "image" ? "active" : ""}`}
-            onClick={() => setMode("image")}
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
+      <AnimatePresence mode="wait">
+        {screen === "intro" ? (
+          <motion.section
+            key="intro"
+            className="screen intro-screen"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, scale: 1.02 }}
+            transition={{ duration: 0.6 }}
           >
-            <span className="btn-dot" />
-            Imágenes
-          </motion.button>
-          <motion.button
-            className={`pill-btn ${mode === "video" ? "active" : ""}`}
-            onClick={() => setMode("video")}
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
+            <div className="intro-bg">
+              <LineWaves
+                color1="#f5efff"
+                color2="#c084fc"
+                color3="#ffffff"
+                speed={0.28}
+                lineCount={72}
+                lineWidth={1.2}
+                highlight={1}
+                warpIntensity={1}
+                rotation={-33}
+                enableMouseInteraction
+                colorCycleSpeed={0.8}
+                glow={0.7}
+                brightness={1}
+                highlightWidth={1}
+                warpScale={1}
+                edgeFade={0.15}
+                mouseInfluence={1.8}
+                clickRipple
+                intro
+                lightMode={false}
+                opacity={1}
+              />
+            </div>
+            <div className="intro-overlay" />
+            <div className="intro-content">
+              <motion.p className="intro-kicker" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2, duration: 0.7 }}>
+                HCP 2026 • Visión por computadora
+              </motion.p>
+              <motion.h1 className="brand-title" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.8 }}>
+                Shi<span className="brand-r">R</span>t Happens
+              </motion.h1>
+              <motion.p className="intro-tag" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55, duration: 0.7 }}>
+                Detecta. Clasifica. Descubre el equipo.
+              </motion.p>
+              <motion.button
+                className="start-btn"
+                onClick={() => nav("home")}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.75, duration: 0.7 }}
+                whileHover={{ scale: 1.03, y: -2 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <span className="start-btn-glow" />
+                <span className="start-btn-label">Empezar</span>
+                <span className="start-btn-arrow">→</span>
+              </motion.button>
+            </div>
+          </motion.section>
+        ) : (
+          <motion.section
+            key="app"
+            className="screen app-screen"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.5 }}
           >
-            <span className="btn-dot" />
-            Video en vivo
-          </motion.button>
-          <motion.button
-            className="pill-btn primary"
-            onClick={handlePickImages}
-            whileHover={{ y: -2, scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-          >
-            + Agregar imágenes
-          </motion.button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            onChange={handleImageChange}
-            className="hidden-input"
-          />
-        </motion.div>
+            <header className="topbar">
+              <button className="brand-mark" onClick={goHome}>
+                Shi<span className="brand-r">R</span>t Happens
+              </button>
+              <nav className="topnav">
+                <button className={`nav-link ${screen === "home" ? "active" : ""}`} onClick={() => nav("home")}>Inicio</button>
+                <button className={`nav-link ${screen === "file" ? "active" : ""}`} onClick={() => nav("file")}>Imagen</button>
+                <button className={`nav-link ${screen === "live" ? "active" : ""}`} onClick={() => nav("live")}>En vivo</button>
+                <button className={`nav-link ${screen === "training" ? "active" : ""}`} onClick={() => nav("training")}>Entrenamiento</button>
+              </nav>
+            </header>
 
-        <div className="status-row">
-          <span className={`status-pill ${isProcessing ? "busy" : error ? "error" : "ok"}`}>
-            <span className="pulse" />
-            {status}
-          </span>
-          <span className="status-meta">{items.length} imagen{items.length === 1 ? "" : "es"} en la galería</span>
-        </div>
-        {error && <p className="error-banner">{error}</p>}
-      </header>
+            <AnimatePresence mode="wait">
+              {screen === "home" && (
+                <motion.div key="home" className="page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
+                  <div className="home-hero">
+                    <p className="eyebrow">Clasificación inteligente</p>
+                    <h2 className="home-title">
+                      Ve la camiseta.
+                      <br />
+                      <span className="soft">Conoce al equipo.</span>
+                    </h2>
+                    <p className="home-sub">
+                      Sube una foto o usa la cámara en vivo. Nuestro modelo detecta personas y
+                      clasifica su equipo por el color de la camiseta.
+                    </p>
+                    <div className="choice-grid">
+                      <motion.button className="choice-card" onClick={() => nav("file")} whileHover={{ y: -6 }} whileTap={{ scale: 0.99 }}>
+                        <div className="choice-icon lilac">
+                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                        </div>
+                        <p className="choice-kicker">Opción 1</p>
+                        <h3>Identificar archivo</h3>
+                        <p>Sube una o varias imágenes y obtén la clasificación al instante.</p>
+                        <span className="choice-cta">Subir imágenes →</span>
+                      </motion.button>
 
-      <section className="carousel-section">
-        <div className="section-head">
-          <div>
-            <p className="section-kicker">Galería en movimiento</p>
-            <h2>Las imágenes se suman al carrusel</h2>
-          </div>
-          <p className="section-note">
-            {items.length === 0 ? "Mostrando ejemplos. Sube tus fotos para verlas girar aquí." : "Auto-scroll infinito • se actualiza al agregar imágenes"}
-          </p>
-        </div>
-
-        <div className="carousel-viewport">
-          <div className="carousel-fade left" />
-          <div className="carousel-fade right" />
-          <motion.div
-            className="carousel-track"
-            animate={{ x: ["0%", "-50%"] }}
-            transition={{ duration: Math.max(18, carouselItems.length * 2.2), ease: "linear", repeat: Infinity }}
-          >
-            {carouselItems.map((item) => {
-              const tone = labelTone(item.result?.detections?.[0]?.label || item.label);
-              const isSelected = selectedItem?.id === item.id;
-              return (
-                <motion.button
-                  key={item._key}
-                  className={`carousel-card ${isSelected ? "selected" : ""}`}
-                  onClick={() => !item.id.startsWith("sample-") && setSelectedId(item.id)}
-                  whileHover={{ y: -6, rotate: -0.4 }}
-                  transition={{ type: "spring", stiffness: 260, damping: 20 }}
-                >
-                  <div className="card-image-wrap">
-                    <img src={item.src} alt={item.name} className="card-image" />
-                    <div className="card-overlay" />
-                    <div className="card-topline">
-                      <span className={`badge ${tone}`}>
-                        {item.loading ? "Analizando..." : item.result?.detections?.[0]?.label || item.label || "Sin analizar"}
-                      </span>
-                      {item.result && <span className="mini-count">{item.result.people} pers.</span>}
+                      <motion.button className="choice-card" onClick={() => nav("live")} whileHover={{ y: -6 }} whileTap={{ scale: 0.99 }}>
+                        <div className="choice-icon coral">
+                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                        </div>
+                        <p className="choice-kicker">Opción 2</p>
+                        <h3>Identificar en vivo</h3>
+                        <p>Usa tu cámara y clasifica personas en tiempo real.</p>
+                        <span className="choice-cta">Abrir cámara →</span>
+                      </motion.button>
                     </div>
                   </div>
-                  <div className="card-meta">
-                    <span className="card-name">{item.name}</span>
-                    <span className="card-sub">
-                      {item.error ? "Error" : item.result ? `${item.result.people} detección(es)` : item.loading ? "Procesando" : "Lista"}
-                    </span>
-                  </div>
-                </motion.button>
-              );
-            })}
-          </motion.div>
-        </div>
-      </section>
 
-      <main className="workspace">
-        <AnimatePresence mode="wait">
-          {mode === "image" ? (
-            <motion.section
-              key="image-mode"
-              className="panel"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.35 }}
-            >
-              <div className="panel-header">
-                <div>
-                  <p className="section-kicker">Modo imagen</p>
-                  <h2>Analiza y acumula imágenes</h2>
-                </div>
-                <motion.button className="pill-btn primary small" onClick={handlePickImages} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  Seleccionar archivos
-                </motion.button>
-              </div>
-
-              <div className="detail-grid">
-                <div className="detail-media">
-                  {selectedItem ? (
-                    <img src={selectedItem.src} alt={selectedItem.name} />
-                  ) : (
-                    <div className="empty-media">
-                      <p>Agrega imágenes para ver el análisis aquí.</p>
-                      <button className="text-btn" onClick={handlePickImages}>Subir imagen</button>
+                  {items.length > 0 && (
+                    <div className="home-preview">
+                      <div className="section-head">
+                        <div>
+                          <p className="eyebrow">Tus imágenes</p>
+                          <h3 className="section-title">Galería de análisis</h3>
+                        </div>
+                        <p className="section-note">Haz clic en una imagen para ver su clasificación.</p>
+                      </div>
+                      <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
+                      {selectedItem && <ResultCard item={selectedItem} />}
                     </div>
                   )}
-                </div>
-                <div className="detail-info">
-                  <p className="section-kicker">Resultado</p>
-                  <h3>{selectedItem ? selectedItem.name : "Sin selección"}</h3>
-                  {!selectedItem && <p className="muted">Las detecciones aparecerán aquí.</p>}
-                  {selectedItem?.loading && <p className="muted">Analizando imagen con el modelo...</p>}
-                  {selectedItem?.error && <p className="error-banner inline">{selectedItem.error}</p>}
-                  {selectedItem?.result && (
-                    <div className="result-block">
-                      <div className="result-summary">
-                        <span className="big-number">{selectedItem.result.people}</span>
-                        <span className="muted">persona(s) detectada(s)</span>
+                </motion.div>
+              )}
+
+              {screen === "file" && (
+                <motion.div key="file" className="page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
+                  <div className="page-head">
+                    <div>
+                      <p className="eyebrow">Modo archivo</p>
+                      <h2 className="page-title">Identificar por imagen</h2>
+                      <p className="home-sub">Sube una o varias imágenes. Se agregarán a la galería y se clasificarán automáticamente.</p>
+                    </div>
+                    <motion.button className="primary-btn" onClick={() => fileInputRef.current?.click()} whileHover={{ y: -2, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
+                      + Agregar imágenes
+                    </motion.button>
+                    <input ref={fileInputRef} type="file" accept="image/*" multiple onChange={handleFiles} className="hidden-input" />
+                  </div>
+
+                  {isProcessing && (
+                    <div className="loading-wrap">
+                      <PathLoader label={status} />
+                    </div>
+                  )}
+                  {error && <p className="error-banner">{error}</p>}
+
+                  <div className="gallery-block">
+                    <div className="section-head">
+                      <div>
+                        <p className="eyebrow">Galería</p>
+                        <h3 className="section-title">{items.length < 4 ? "Tus imágenes" : "Carrusel de imágenes"}</h3>
                       </div>
-                      <div className="detections-list">
-                        {selectedItem.result.detections?.length ? (
-                          selectedItem.result.detections.map((det, i) => (
-                            <div key={i} className="detection-row">
-                              <span className={`badge ${labelTone(det.label)}`}>{det.label}</span>
-                              <span className="det-name">Persona {det.index + 1}</span>
-                              {det.shoulder_width_px && <span className="muted">{det.shoulder_width_px}px hombros</span>}
+                      <p className="section-note">
+                        {items.length === 0
+                          ? "Aún no hay imágenes."
+                          : items.length < 4
+                          ? `${items.length} imagen(es). Al llegar a 4 se activa el carrusel.`
+                          : `${items.length} imágenes • carrusel activo`}
+                      </p>
+                    </div>
+                    <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
+                  </div>
+
+                  <AnimatePresence>
+                    {selectedItem && (
+                      <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }}>
+                        <ResultCard item={selectedItem} />
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
+              )}
+
+              {screen === "live" && (
+                <motion.div key="live" className="page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
+                  <div className="page-head">
+                    <div>
+                      <p className="eyebrow">Modo en vivo</p>
+                      <h2 className="page-title">Identificar en cámara</h2>
+                      <p className="home-sub">Mantén presionado el botón para iniciar la captura y clasificar el frame actual.</p>
+                    </div>
+                  </div>
+
+                  {error && <p className="error-banner">{error}</p>}
+
+                  <div className="live-layout">
+                    <div className="video-shell">
+                      <video
+                        ref={(el) => { videoRef.current = el; if (el && streamRef.current) el.srcObject = streamRef.current; }}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="video-el"
+                      />
+                      <div className="video-badge">
+                        <span className={`dot ${cameraReady ? "on" : ""}`} />
+                        {cameraReady ? "Cámara activa" : "Iniciando cámara..."}
+                      </div>
+                      {isProcessing && (
+                        <div className="video-loading">
+                          <PathLoader label="Analizando frame..." />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="live-panel">
+                      <p className="eyebrow">Control</p>
+                      <h3 className="section-title">Captura y análisis</h3>
+                      <p className="muted">Usa el botón de presión para iniciar una captura. El frame se enviará al modelo para clasificar.</p>
+                      <div className="live-action">
+                        <PressHoldButton
+                          onComplete={handleLiveCapture}
+                          label="Mantén para capturar"
+                          holdMs={900}
+                          disabled={!cameraReady || isProcessing}
+                        />
+                      </div>
+                      <div className="live-alt">
+                        <motion.button className="ghost-btn" onClick={handleLiveCapture} disabled={!cameraReady || isProcessing} whileTap={{ scale: 0.98 }}>
+                          Captura rápida (click)
+                        </motion.button>
+                      </div>
+
+                      <div className="live-result">
+                        <p className="eyebrow">Último resultado</p>
+                        {videoResult ? (
+                          <>
+                            <div className="result-summary">
+                              <span className="big-number">{videoResult.people ?? videoResult.detections?.length ?? 0}</span>
+                              <span className="muted">persona(s)</span>
                             </div>
-                          ))
+                            <p className="muted">{summaryFor(videoResult)}</p>
+                            <div className="detections-list">
+                              {(videoResult.detections || []).map((det, i) => (
+                                <div key={i} className="detection-row">
+                                  <span className={`tag ${toneFor(det.label)}`}>{det.label}</span>
+                                  <span className="det-name">Persona {det.index != null ? det.index + 1 : i + 1}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </>
                         ) : (
-                          <p className="muted">No se detectaron personas.</p>
+                          <p className="muted">Aún no hay capturas analizadas.</p>
                         )}
                       </div>
                     </div>
-                  )}
-                </div>
-              </div>
-            </motion.section>
-          ) : (
-            <motion.section
-              key="video-mode"
-              className="panel"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.35 }}
-            >
-              <div className="panel-header">
-                <div>
-                  <p className="section-kicker">Modo video</p>
-                  <h2>Captura en vivo y clasifica</h2>
-                </div>
-              </div>
-              <div className="video-layout">
-                <div className="video-frame">
-                  <video
-                    ref={(el) => {
-                      videoRef.current = el;
-                      if (el && streamRef.current) el.srcObject = streamRef.current;
-                    }}
-                    autoPlay
-                    playsInline
-                    muted
-                    className="video-el"
-                  />
-                  <div className="video-overlay">
-                    <span className={`status-pill ${isProcessing ? "busy" : "ok"}`}>
-                      <span className="pulse" />
-                      {isProcessing ? "Procesando..." : "Cámara lista"}
-                    </span>
                   </div>
-                </div>
-                <div className="video-actions">
-                  <p className="muted">Captura un buffer de 3 segundos o analiza el frame actual.</p>
-                  <div className="hero-actions left">
-                    <motion.button className="pill-btn primary" onClick={handleStartVideo} disabled={isProcessing} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
-                      Iniciar captura de 3s
-                    </motion.button>
-                    <motion.button className="pill-btn" onClick={handleClassifyLastFrame} disabled={isProcessing} whileHover={{ y: -2 }} whileTap={{ scale: 0.98 }}>
-                      Clasificar frame actual
-                    </motion.button>
-                  </div>
-                  <div className="result-block compact">
-                    <p className="section-kicker">Resultado de video</p>
-                    {videoResult ? (
-                      <>
-                        <div className="result-summary">
-                          <span className="big-number">{videoResult.people ?? videoResult.detections?.length ?? 0}</span>
-                          <span className="muted">persona(s) detectada(s)</span>
-                        </div>
-                        <div className="detections-list">
-                          {(videoResult.detections || []).length ? (
-                            videoResult.detections.map((det, i) => (
-                              <div key={i} className="detection-row">
-                                <span className={`badge ${labelTone(det.label)}`}>{det.label}</span>
-                                <span className="det-name">Persona {det.index != null ? det.index + 1 : i + 1}</span>
-                              </div>
-                            ))
-                          ) : (
-                            <p className="muted">No se detectaron personas.</p>
-                          )}
-                        </div>
-                      </>
-                    ) : (
-                      <p className="muted">Aún no hay resultados de video.</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </motion.section>
-          )}
-        </AnimatePresence>
-      </main>
 
-      <footer className="footer">
-        <span>HCP-2026</span>
-        <span className="muted">YOLO pose + HSV • FastAPI + React + Motion</span>
-      </footer>
+                  {items.length > 0 && (
+                    <div className="gallery-block">
+                      <div className="section-head">
+                        <div>
+                          <p className="eyebrow">Capturas acumuladas</p>
+                          <h3 className="section-title">Galería de sesión</h3>
+                        </div>
+                      </div>
+                      <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
+                      {selectedItem && <ResultCard item={selectedItem} />}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+
+              {screen === "training" && (
+                <motion.div key="training" className="page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
+                  <div className="page-head">
+                    <div>
+                      <p className="eyebrow">Dataset</p>
+                      <h2 className="page-title">Imágenes de entrenamiento</h2>
+                      <p className="home-sub">Una vista rápida del tipo de imágenes usadas para entrenar/validar el modelo. (Muestras de demostración visual).</p>
+                    </div>
+                  </div>
+                  <TrainingGallery items={TRAINING_SAMPLES} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <footer className="footer">
+              <span>Shi<span className="brand-r">R</span>t Happens</span>
+              <span className="muted">HCP-2026 • YOLO pose + HSV • FastAPI + React</span>
+            </footer>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-export default App;
+function ResultCard({ item }) {
+  const result = item.result;
+  return (
+    <div className="result-card">
+      <div className="result-card-media">
+        <ParticleRevealImage src={item.src} alt={item.name} />
+      </div>
+      <div className="result-card-body">
+        <p className="eyebrow">Clasificación</p>
+        <h3 className="result-title">{item.name || "Imagen"}</h3>
+        {item.loading ? (
+          <div className="inline-loader"><PathLoader label="Analizando..." /></div>
+        ) : item.error ? (
+          <p className="error-banner">{item.error}</p>
+        ) : (
+          <>
+            <p className="result-summary-text">{summaryFor(result)}</p>
+            <div className="result-summary">
+              <span className="big-number">{result?.people ?? 0}</span>
+              <span className="muted">persona(s) detectada(s)</span>
+            </div>
+            <div className="detections-list">
+              {(result?.detections || []).length ? (
+                result.detections.map((det, i) => (
+                  <div key={i} className="detection-row">
+                    <span className={`tag ${toneFor(det.label)}`}>{det.label}</span>
+                    <span className="det-name">Persona {det.index != null ? det.index + 1 : i + 1}</span>
+                    {det.shoulder_width_px ? <span className="muted">{det.shoulder_width_px}px</span> : null}
+                  </div>
+                ))
+              ) : (
+                <p className="muted">Sin detecciones.</p>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TrainingGallery({ items }) {
+  const [active, setActive] = useState(0);
+  const activeItem = items[active];
+  return (
+    <div className="training-layout">
+      <div className="training-hero">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeItem.id}
+            className="training-hero-media"
+            initial={{ opacity: 0, scale: 0.98, filter: "blur(8px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, scale: 1.01, filter: "blur(8px)" }}
+            transition={{ duration: 0.45 }}
+          >
+            <img src={activeItem.src} alt={activeItem.name} />
+          </motion.div>
+        </AnimatePresence>
+        <div className="training-hero-caption">
+          <span className={`tag ${toneFor(activeItem.label)}`}>{activeItem.label}</span>
+          <span className="muted">{activeItem.name}</span>
+        </div>
+      </div>
+      <div className="training-grid">
+        {items.map((item, i) => {
+          const distance = Math.abs(i - active);
+          const blur = Math.min(6, distance * 1.2);
+          const dim = Math.min(0.55, distance * 0.1);
+          return (
+            <motion.button
+              key={item.id}
+              className={`training-thumb ${i === active ? "active" : ""}`}
+              onClick={() => setActive(i)}
+              whileHover={{ y: -4, scale: 1.02 }}
+              style={{ filter: `blur(${i === active ? 0 : blur}px) brightness(${1 - (i === active ? 0 : dim)})` }}
+            >
+              <img src={item.src} alt={item.name} />
+            </motion.button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

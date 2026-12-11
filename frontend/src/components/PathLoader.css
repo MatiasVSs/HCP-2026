@@ -1,0 +1,45 @@
+.path-loader {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: rgba(20, 16, 24, 0.72);
+  border: 1px solid rgba(192, 132, 252, 0.2);
+  backdrop-filter: blur(8px);
+}
+.path-loader-svg {
+  width: min(260px, 70vw);
+  height: auto;
+  overflow: visible;
+}
+.path-loader-track,
+.path-loader-seg {
+  fill: none;
+}
+.path-loader-track {
+  stroke: rgba(255,255,255,0.12);
+  stroke-width: 1.5;
+}
+.path-loader-seg {
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.path-loader-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e9dff5;
+}
+.path-loader-label {
+  opacity: 0.9;
+}
+.path-loader-num {
+  font-variant-numeric: tabular-nums;
+  color: #d8b4fe;
+  min-width: 3.5ch;
+}
