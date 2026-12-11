@@ -19,7 +19,7 @@ function toneFor(label) {
   const v = (label || "").toLowerCase();
   if (v.includes("hpc") || v.includes("lila") || v.includes("morado")) return "hpc";
   if (v.includes("big") || v.includes("teal") || v.includes("verde")) return "bigdata";
-  if (v.includes("review") || v.includes("unknown")) return "review";
+  if (v.includes("revis") || v.includes("review") || v.includes("unknown")) return "review";
   return "neutral";
 }
 
@@ -87,16 +87,25 @@ export default function App() {
     if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
   }, []);
 
+  const removeItem = (item) => {
+    URL.revokeObjectURL(item.src);
+    setItems((prev) => prev.filter((it) => it.id !== item.id));
+    setSelectedId((id) => (id === item.id ? null : id));
+  };
+
   const analyzeFile = async (file, endpoint = "/analyze-image") => {
     const formData = new FormData();
     formData.append("file", file);
+    const t0 = performance.now();
     const resp = await fetch(endpoint, { method: "POST", body: formData });
     if (!resp.ok) {
       let detail = "Error en la clasificación";
       try { const err = await resp.json(); detail = err.detail || err.error || detail; } catch {}
       throw new Error(detail);
     }
-    return resp.json();
+    const data = await resp.json();
+    data.client_ms = Math.round(performance.now() - t0);
+    return data;
   };
 
   const handleFiles = async (e) => {
@@ -238,7 +247,7 @@ export default function App() {
                 HPC 2026 • Visión por computadora
               </motion.p>
               <motion.h1 className="brand-title" initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35, duration: 0.8 }}>
-                Shi<span className="brand-r">R</span>t Happens
+                <BrandName />
               </motion.h1>
               <motion.p className="intro-tag" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.55, duration: 0.7 }}>
                 Detecta. Clasifica. Descubre el equipo.
@@ -269,7 +278,7 @@ export default function App() {
           >
             <header className="topbar">
               <button className="brand-mark" onClick={goIntro}>
-                Shi<span className="brand-r">R</span>t Happens
+                <BrandName />
               </button>
               <nav className="topnav">
                 <button className={`nav-link ${screen === "home" ? "active" : ""}`} onClick={() => nav("home")}>Inicio</button>
@@ -353,7 +362,7 @@ export default function App() {
                           : `${items.length} imágenes • carrusel activo`}
                       </p>
                     </div>
-                    <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
+                    <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} onRemove={removeItem} selectedId={selectedId} />
                   </div>
 
                   <AnimatePresence>
@@ -434,14 +443,7 @@ export default function App() {
                               <span className="muted">{(videoResult.people ?? videoResult.detections?.length ?? 0) === 1 ? "persona" : "personas"}</span>
                             </div>
                             <p className="muted">{summaryFor(videoResult)}</p>
-                            <div className="detections-list">
-                              {(videoResult.detections || []).map((det, i) => (
-                                <div key={i} className="detection-row">
-                                  <span className={`tag ${toneFor(det.label)}`}>{det.label}</span>
-                                  <span className="det-name">Persona {det.index != null ? det.index + 1 : i + 1}</span>
-                                </div>
-                              ))}
-                            </div>
+                            <ModelsPanel result={videoResult} />
                           </>
                         ) : (
                           <p className="muted">Aún no hay capturas analizadas.</p>
@@ -458,7 +460,7 @@ export default function App() {
                           <h3 className="section-title">Galería de sesión</h3>
                         </div>
                       </div>
-                      <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} selectedId={selectedId} />
+                      <CircularCarousel items={items} onSelect={(it) => setSelectedId(it.id)} onRemove={removeItem} selectedId={selectedId} />
                       {selectedItem && <ResultCard item={selectedItem} />}
                     </div>
                   )}
@@ -480,7 +482,7 @@ export default function App() {
             </AnimatePresence>
 
             <footer className="footer">
-              <span>Shi<span className="brand-r">R</span>t Happens</span>
+              <span><BrandName /></span>
               <span className="muted">HPC 2026 • Detección de personas y color de camiseta</span>
             </footer>
           </motion.section>
@@ -511,22 +513,88 @@ function ResultCard({ item }) {
               <span className="big-number">{result?.people ?? 0}</span>
               <span className="muted">{(result?.people ?? 0) === 1 ? "persona detectada" : "personas detectadas"}</span>
             </div>
-            <div className="detections-list">
-              {(result?.detections || []).length ? (
-                result.detections.map((det, i) => (
-                  <div key={i} className="detection-row">
-                    <span className={`tag ${toneFor(det.label)}`}>{det.label}</span>
-                    <span className="det-name">Persona {det.index != null ? det.index + 1 : i + 1}</span>
-                    {det.shoulder_width_px ? <span className="muted">{det.shoulder_width_px}px</span> : null}
-                  </div>
-                ))
-              ) : (
-                <p className="muted">Sin detecciones.</p>
-              )}
-            </div>
+            <ModelsPanel result={result} />
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+function BrandName() {
+  return (
+    <>
+      Shi<span className="brand-r">R</span>t H<span className="kb-y">a</span><span className="kb-r">p</span><span className="kb-b">p</span>ens
+    </>
+  );
+}
+
+const MODELS = [
+  { key: "ann", name: "ANN" },
+  { key: "svm", name: "SVM" },
+  { key: "hsv", name: "HSV" },
+];
+
+function ModelsPanel({ result }) {
+  const dets = result?.detections || [];
+  if (!dets.length) return <p className="muted">Sin detecciones.</p>;
+  const t = result.timings;
+  const pct = (c) => `${Math.round(c * 100)}%`;
+  return (
+    <div className="models-panel">
+      <table className="models-table">
+        <thead>
+          <tr>
+            <th>Persona</th>
+            {MODELS.map((m) => <th key={m.key}>{m.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {dets.map((det, i) => (
+            <tr key={i}>
+              <td>{det.index != null ? det.index + 1 : i + 1}</td>
+              {MODELS.map((m) => {
+                const p = det.models?.[m.key];
+                return (
+                  <td key={m.key}>
+                    {p ? (
+                      <>
+                        <span className={`tag ${toneFor(p.label)}`}>{p.label}</span>
+                        <span className="conf">{pct(p.confidence)}</span>
+                      </>
+                    ) : "—"}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {t && (
+        <table className="models-table timings">
+          <thead>
+            <tr>
+              <th>Tiempos</th>
+              {MODELS.map((m) => <th key={m.key}>{m.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Inferencia</td>
+              {MODELS.map((m) => <td key={m.key}>{t.models[m.key].inference_ms.toFixed(2)} ms</td>)}
+            </tr>
+            <tr>
+              <td>Latencia</td>
+              {MODELS.map((m) => <td key={m.key}>{t.models[m.key].latency_ms.toFixed(0)} ms</td>)}
+            </tr>
+          </tbody>
+        </table>
+      )}
+      <p className="muted models-note">
+        Inferencia: tiempo del modelo sobre todas las personas del frame. Latencia: detección + recorte + ese modelo
+        ({t?.detect_ms?.toFixed(0)} ms de detección compartida). Petición completa desde el navegador: {result.client_ms} ms.
+        {result.min_confidence != null && ` Bajo ${pct(result.min_confidence)} de confianza, ANN y SVM reportan "revisar".`}
+      </p>
     </div>
   );
 }
