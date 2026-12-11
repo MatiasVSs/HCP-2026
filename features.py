@@ -50,6 +50,7 @@ IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 MID_GRAY = 128.0
 GAUSSIAN_KSIZE = (3, 3)
 MAX_UINT8 = 255.0
+NORMALIZER_EPS = 1e-8
 
 _AUG_SUFFIX_RE = re.compile(r"_aug\d+$")
 _INDEX_SUFFIX_RE = re.compile(r"_\d+$")
@@ -70,11 +71,14 @@ def load_config(path: str | Path) -> dict[str, Any]:
         )
 
     base_dir = config_path.parent
-    for key in ("input_dir", "output_dir"):
-        value = Path(config["paths"][key]).expanduser()
-        if not value.is_absolute():
-            value = base_dir / value
-        config["paths"][key] = str(value)
+    paths = config.get("paths")
+    if not isinstance(paths, dict):
+        raise TypeError(f"El archivo {config_path} no define 'paths'")
+    for key, value in paths.items():
+        resolved = Path(value).expanduser()
+        if not resolved.is_absolute():
+            resolved = base_dir / resolved
+        paths[key] = str(resolved)
     return config
 
 
@@ -198,6 +202,68 @@ def extract(crop: np.ndarray) -> np.ndarray:
     if total > 0.0:
         histogram /= total
     return histogram.reshape(HIST_SIZE)
+
+
+def list_images(directory: str | Path) -> list[Path]:
+    """Lista las imágenes de una carpeta en orden alfabético."""
+    return _image_files(Path(directory))
+
+
+def load_image(path: str | Path) -> np.ndarray:
+    """Lee una imagen BGR desde disco y falla con un mensaje claro."""
+    image = cv2.imread(str(path))
+    if image is None:
+        raise OSError(f"No se pudo leer la imagen: {path}")
+    return image
+
+
+def fit_standardizer(features_matrix: np.ndarray) -> dict[str, Any]:
+    """Calcula media y desviación estándar por característica."""
+    matrix = np.asarray(features_matrix, dtype=np.float32)
+    if matrix.ndim != 2 or matrix.shape[0] == 0:
+        raise ValueError("fit_standardizer espera una matriz no vacía")
+    mean = matrix.mean(axis=0)
+    std = matrix.std(axis=0)
+    std = np.where(std < NORMALIZER_EPS, 1.0, std)
+    return {
+        "mean": mean.astype(float).tolist(),
+        "std": std.astype(float).tolist(),
+        "feature_size": int(matrix.shape[1]),
+    }
+
+
+def apply_standardizer(
+    features_matrix: np.ndarray,
+    normalizer: dict[str, Any],
+) -> np.ndarray:
+    """Estandariza una matriz con la media y desviación guardadas."""
+    matrix = np.asarray(features_matrix, dtype=np.float32)
+    mean = np.asarray(normalizer["mean"], dtype=np.float32)
+    std = np.asarray(normalizer["std"], dtype=np.float32)
+    if matrix.ndim != 2 or matrix.shape[1] != mean.size:
+        raise ValueError("La matriz no coincide con el normalizador")
+    std = np.where(std < NORMALIZER_EPS, 1.0, std)
+    return (matrix - mean) / std
+
+
+def save_standardizer(path: str | Path, normalizer: dict[str, Any]) -> None:
+    """Guarda un normalizador en JSON."""
+    destination = Path(path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with destination.open("w", encoding="utf-8") as handle:
+        json.dump(normalizer, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+def load_standardizer(path: str | Path) -> dict[str, Any]:
+    """Carga un normalizador guardado en JSON."""
+    with Path(path).open("r", encoding="utf-8") as handle:
+        normalizer = json.load(handle)
+    if not isinstance(normalizer, dict) or "mean" not in normalizer:
+        raise ValueError(f"Normalizador inválido: {path}")
+    if "std" not in normalizer:
+        raise ValueError(f"Normalizador inválido: {path}")
+    return normalizer
 
 
 def resize_patch(crop: np.ndarray, out_size: int) -> np.ndarray:
@@ -645,6 +711,19 @@ def _assign_photos(
     return assignment
 
 
+def split_items(
+    items: list[str],
+    ratios: dict[str, float],
+    seed: int,
+) -> dict[str, str]:
+    """Asigna elementos completos a train/val/test sin partirlos."""
+    unique = sorted(set(items))
+    if not unique:
+        return {}
+    counts = _split_counts(len(unique), ratios)
+    return _assign_photos(unique, counts, seed)
+
+
 def _print_split_summary(
     table: dict[str, dict[str, int]],
     class_names: list[str],
@@ -724,6 +803,15 @@ def _rng_for_crop(
     """Crea un generador reproducible para una copia de un recorte."""
     checksum = zlib.crc32(filename.encode("utf-8"))
     return np.random.default_rng([int(seed), int(checksum), int(copy_index)])
+
+
+def rng_for_crop(
+    filename: str,
+    copy_index: int,
+    seed: int,
+) -> np.random.Generator:
+    """Expone el generador reproducible usado por el aumento."""
+    return _rng_for_crop(filename, copy_index, seed)
 
 
 def run_augment(cfg: dict[str, Any], overwrite: bool = False) -> None:
