@@ -9,12 +9,14 @@ function App() {
   const [videoResult, setVideoResult] = useState(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const videoRef = useRef(null);
+  const [status, setStatus] = useState("listo"); // listo, procesando, error
 
   // --- Image classification ---
   const handleImageChange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
+    setStatus("procesando");
     setIsProcessing(true);
     setImageResult(null);
 
@@ -34,8 +36,10 @@ function App() {
 
       const result = await resp.json();
       setImageResult(result);
+      setStatus("listo");
     } catch (err) {
       console.error(err);
+      setStatus("error");
       alert("Error: " + err.message);
     } finally {
       setIsProcessing(false);
@@ -46,6 +50,7 @@ function App() {
   const handleStartVideo = async () => {
     if (!videoRef.current) return;
 
+    setStatus("procesando");
     setIsProcessing(true);
     setVideoResult(null);
 
@@ -95,6 +100,7 @@ function App() {
 
         const result = await resp.json();
         setVideoResult(result);
+        setStatus("listo");
         setIsProcessing(false);
       }, duration);
 
@@ -108,26 +114,29 @@ function App() {
   const handleClassifyLastFrame = async () => {
     if (!videoRef.current) return;
 
-    const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
-
-    const dataURL = canvas.toDataURL("image/jpeg", 0.7);
-    const byteString = atob(dataURL.split(",")[1]);
-    const ab = new ArrayBuffer(byteString.length);
-    const ia = new Uint8Array(ab);
-    for (let i = 0; i < byteString.length; i++) {
-      ia[i] = byteString.charCodeAt(i);
-    }
-    const blob = new Blob([ia], { type: "image/jpeg" });
-    const file = new File([blob], "webcam_frame.jpg", { type: "image/jpeg" });
-
-    const formData = new FormData();
-    formData.append("file", file);
+    setStatus("procesando");
+    setIsProcessing(true);
 
     try {
+      const canvas = document.createElement("canvas");
+      canvas.width = videoRef.current.videoWidth;
+      canvas.height = videoRef.current.videoHeight;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+
+      const dataURL = canvas.toDataURL("image/jpeg", 0.7);
+      const byteString = atob(dataURL.split(",")[1]);
+      const ab = new ArrayBuffer(byteString.length);
+      const ia = new Uint8Array(ab);
+      for (let i = 0; i < byteString.length; i++) {
+        ia[i] = byteString.charCodeAt(i);
+      }
+      const blob = new Blob([ia], { type: "image/jpeg" });
+      const file = new File([blob], "webcam_frame.jpg", { type: "image/jpeg" });
+
+      const formData = new FormData();
+      formData.append("file", file);
+
       const resp = await fetch("/analyze-image", {
         method: "POST",
         body: formData,
@@ -140,8 +149,10 @@ function App() {
 
       const result = await resp.json();
       setVideoResult(result);
+      setStatus("listo");
     } catch (err) {
       console.error(err);
+      setStatus("error");
       alert("Error: " + err.message);
     } finally {
       setIsProcessing(false);
@@ -160,6 +171,8 @@ function App() {
 
       {/* Mode Switch */}
       <div style={{ marginBottom: "1.5rem", textAlign: "center" }}>
+        <span className="status-dot" style={{ color: status === "procesando" ? "#f59e0b" : "#10b981" }} />
+        <span>{status}</span>
         <button
           className={`btn ${mode === "image" ? "active" : ""}`}
           onClick={() => setMode("image")}
