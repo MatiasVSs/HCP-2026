@@ -79,10 +79,12 @@ export default function CircularCarousel({
         {items.map((item, index) => {
           // relative position around the ring
           const offset = (index - activeIndex + count) % count;
-          const angle = (offset / count) * Math.PI * 2 - Math.PI / 2;
+          // offset 0 sits at the bottom of the ring (angle +90deg), nearest to the viewer
+          const angle = (offset / count) * Math.PI * 2 + Math.PI / 2;
           const x = Math.cos(angle) * radius;
           const y = Math.sin(angle) * radius * 0.38;
-          const z = Math.sin(angle); // front/back
+          // sin(angle) is 1 at the bottom (front) and -1 at the top (back)
+          const z = Math.sin(angle);
           const scale = 0.72 + ((z + 1) / 2) * 0.38;
           const opacity = 0.35 + ((z + 1) / 2) * 0.65;
           const isFront = offset === 0;

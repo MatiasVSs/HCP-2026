@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import LineWaves from "./components/LineWaves";
 import PathLoader from "./components/PathLoader";
-import PressHoldButton from "./components/PressHoldButton";
 import CircularCarousel from "./components/CircularCarousel";
 import ParticleRevealImage from "./components/ParticleRevealImage";
 import "./App.css";
@@ -48,6 +47,8 @@ export default function App() {
   const [error, setError] = useState("");
   const [videoResult, setVideoResult] = useState(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [liveOn, setLiveOn] = useState(true);
+  const [liveBoxes, setLiveBoxes] = useState({ w: 640, h: 480, dets: [] });
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -159,6 +160,37 @@ export default function App() {
     }
   };
 
+  // Continuous recognition: one request in flight at a time, next frame sent when the last returns.
+  useEffect(() => {
+    if (screen !== "live" || !cameraReady || !liveOn) return;
+    let cancelled = false;
+    (async () => {
+      while (!cancelled) {
+        const video = videoRef.current;
+        if (!video?.videoWidth) { await new Promise((r) => setTimeout(r, 200)); continue; }
+        try {
+          const scale = Math.min(1, 640 / video.videoWidth);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(video.videoWidth * scale);
+          canvas.height = Math.round(video.videoHeight * scale);
+          canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+          const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.7));
+          const result = await analyzeFile(new File([blob], "frame.jpg", { type: "image/jpeg" }));
+          if (cancelled) break;
+          setLiveBoxes({ w: canvas.width, h: canvas.height, dets: result.detections || [] });
+          setVideoResult(result);
+          setError("");
+        } catch (err) {
+          if (cancelled) break;
+          console.error(err);
+          setError(err.message || "Error en el reconocimiento en vivo");
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+      }
+    })();
+    return () => { cancelled = true; setLiveBoxes((b) => ({ ...b, dets: [] })); };
+  }, [screen, cameraReady, liveOn]);
+
   const goHome = () => { setError(""); setScreen("intro"); };
   const goStart = () => { setError(""); setScreen("home"); };
   const nav = (s) => { setError(""); setScreen(s); };
@@ -185,7 +217,7 @@ export default function App() {
                 lineWidth={1.2}
                 highlight={1}
                 warpIntensity={1}
-                rotation={-33}
+                rotation={0}
                 enableMouseInteraction
                 colorCycleSpeed={0.8}
                 glow={0.7}
@@ -360,7 +392,7 @@ export default function App() {
                     <div>
                       <p className="eyebrow">Modo en vivo</p>
                       <h2 className="page-title">Identificar en cámara</h2>
-                      <p className="home-sub">Mantén presionado el botón para iniciar la captura y clasificar el frame actual.</p>
+                      <p className="home-sub">El reconocimiento corre en vivo sobre la cámara. Usa la captura para guardar un frame en la galería.</p>
                     </div>
                   </div>
 
@@ -375,6 +407,18 @@ export default function App() {
                         muted
                         className="video-el"
                       />
+                      <svg
+                        className="video-overlay"
+                        viewBox={`0 0 ${liveBoxes.w} ${liveBoxes.h}`}
+                        preserveAspectRatio="xMidYMid slice"
+                      >
+                        {liveBoxes.dets.map((d, i) => (
+                          <g key={i} className={`det-box ${toneFor(d.label)}`}>
+                            <rect x={d.box.x1} y={d.box.y1} width={d.box.x2 - d.box.x1} height={d.box.y2 - d.box.y1} />
+                            <text x={d.box.x1} y={Math.max(14, d.box.y1 - 6)}>{d.label}</text>
+                          </g>
+                        ))}
+                      </svg>
                       <div className="video-badge">
                         <span className={`dot ${cameraReady ? "on" : ""}`} />
                         {cameraReady ? "Cámara activa" : "Iniciando cámara..."}
@@ -389,18 +433,15 @@ export default function App() {
                     <div className="live-panel">
                       <p className="eyebrow">Control</p>
                       <h3 className="section-title">Captura y análisis</h3>
-                      <p className="muted">Usa el botón de presión para iniciar una captura. El frame se enviará al modelo para clasificar.</p>
+                      <p className="muted">Las detecciones se dibujan sobre el video en tiempo real.</p>
                       <div className="live-action">
-                        <PressHoldButton
-                          onComplete={handleLiveCapture}
-                          label="Mantén para capturar"
-                          holdMs={900}
-                          disabled={!cameraReady || isProcessing}
-                        />
+                        <motion.button className="ghost-btn" onClick={() => setLiveOn((v) => !v)} whileTap={{ scale: 0.98 }}>
+                          {liveOn ? "Pausar reconocimiento" : "Reanudar reconocimiento"}
+                        </motion.button>
                       </div>
                       <div className="live-alt">
                         <motion.button className="ghost-btn" onClick={handleLiveCapture} disabled={!cameraReady || isProcessing} whileTap={{ scale: 0.98 }}>
-                          Captura rápida (click)
+                          Capturar a la galería
                         </motion.button>
                       </div>
 
