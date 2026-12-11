@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import LineWaves from "./components/LineWaves";
+import GradientASCII from "./components/GradientASCII";
 import PathLoader from "./components/PathLoader";
 import PressHoldButton from "./components/PressHoldButton";
 import CircularCarousel from "./components/CircularCarousel";
@@ -199,29 +199,28 @@ export default function App() {
             transition={{ duration: 0.6 }}
           >
             <div className="intro-bg">
-              <LineWaves
-                color1="#f5efff"
-                color2="#c084fc"
-                color3="#ffffff"
-                speed={0.28}
-                lineCount={72}
-                lineWidth={1.2}
-                highlight={1}
-                warpIntensity={1}
-                rotation={-33}
-                enableMouseInteraction
-                colorCycleSpeed={0.8}
-                glow={0.7}
-                brightness={1}
-                highlightWidth={1}
-                warpScale={1}
-                edgeFade={0.15}
-                mouseInfluence={1.8}
-                clickRipple
+<GradientASCII
+                colors={["#1e3fd8","#f6f8ff","#a5d8ff","#38bdf8"]}
+                shape="horizon"
+                characters=" =+xX0S8#@"
+                cellSize={18}
+                density={0.8}
+                glyphOpacity={0.85}
+                glow={0.2}
+                depthOfField={0}
+                flicker={0.2}
+                softness={0.5}
+                scale={1}
+                flow={0.5}
+                speed={1}
+                gradientOpacity={0.9}
+                grain={0.08}
+                variation={0}
+                mouseInteraction
+                scrambleRadius={0.1}
+                clickEffect="wave"
                 intro
-                lightMode={false}
-                opacity={1}
-              />
+                lightMode={false} />
             </div>
             <div className="intro-overlay" />
             <div className="intro-content">
