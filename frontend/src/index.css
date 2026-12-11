@@ -1,0 +1,64 @@
+:root {
+  --bg: #f6f1eb;
+  --bg-warm: #f2ebe2;
+  --surface: #fffdfb;
+  --surface-2: #fbf7f2;
+  --ink: #1a1917;
+  --muted: #6d6862;
+  --line: #e6ddd3;
+  --accent: #ef5a3c;
+  --accent-soft: #fde9e4;
+  --accent-2: #1f6a5a;
+  --accent-2-soft: #e7f1ee;
+  --shadow: 0 12px 30px rgba(26, 25, 23, 0.08);
+  --radius: 18px;
+  font-family: "Inter", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+#root {
+  width: 100%;
+  min-height: 100vh;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+p, h1, h2, h3, h4 {
+  margin: 0;
+}
