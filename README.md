@@ -1,4 +1,4 @@
-# HCP-2026
+# HPC-2026
 
 Clasificación de personas en dos equipos según el color de su camisa:
 

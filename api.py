@@ -22,7 +22,7 @@ from fastapi.responses import JSONResponse
 
 import features  # the existing pipeline module
 
-app = FastAPI(title="HCP-2026 Classification API", version="0.1.0")
+app = FastAPI(title="HPC-2026 Classification API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -36,7 +36,7 @@ app.add_middleware(
 @app.get("/health", include_in_schema=False)
 async def health_check():
     """Health check endpoint for monitoring."""
-    return {"status": "ok", "service": "HCP-2026 Classification API"}
+    return {"status": "ok", "service": "HPC-2026 Classification API"}
 
 
 def _get_cfg() -> dict[str, Any]:
