@@ -159,7 +159,8 @@ export default function App() {
     }
   };
 
-  const goHome = () => setScreen("home");
+  const goHome = () => { setError(""); setScreen("intro"); };
+  const goStart = () => { setError(""); setScreen("home"); };
   const nav = (s) => { setError(""); setScreen(s); };
 
   return (
@@ -212,7 +213,7 @@ export default function App() {
               </motion.p>
               <motion.button
                 className="start-btn"
-                onClick={() => nav("home")}
+                onClick={goStart}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: 0.75, duration: 0.7 }}
@@ -248,37 +249,37 @@ export default function App() {
 
             <AnimatePresence mode="wait">
               {screen === "home" && (
-                <motion.div key="home" className="page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
-                  <div className="home-hero">
+                <motion.div key="home" className="page home-page" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.45 }}>
+                  <div className="home-hero home-hero-centered">
                     <p className="eyebrow">Clasificación inteligente</p>
                     <h2 className="home-title">
                       Ve la camiseta.
                       <br />
                       <span className="soft">Conoce al equipo.</span>
                     </h2>
-                    <p className="home-sub">
+                    <p className="home-sub home-sub-centered">
                       Sube una foto o usa la cámara en vivo. Nuestro modelo detecta personas y
                       clasifica su equipo por el color de la camiseta.
                     </p>
-                    <div className="choice-grid">
-                      <motion.button className="choice-card" onClick={() => nav("file")} whileHover={{ y: -6 }} whileTap={{ scale: 0.99 }}>
-                        <div className="choice-icon lilac">
-                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                        </div>
-                        <p className="choice-kicker">Opción 1</p>
-                        <h3>Identificar archivo</h3>
-                        <p>Sube una o varias imágenes y obtén la clasificación al instante.</p>
-                        <span className="choice-cta">Subir imágenes →</span>
+                    <div className="choice-actions">
+                      <motion.button className="action-btn action-btn-primary" onClick={() => nav("live")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
+                        <span className="action-btn-icon" aria-hidden="true">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                        </span>
+                        <span className="action-btn-text">
+                          <span className="action-btn-label">Identificar en vivo</span>
+                          <span className="action-btn-meta">Usar cámara</span>
+                        </span>
                       </motion.button>
 
-                      <motion.button className="choice-card" onClick={() => nav("live")} whileHover={{ y: -6 }} whileTap={{ scale: 0.99 }}>
-                        <div className="choice-icon coral">
-                          <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
-                        </div>
-                        <p className="choice-kicker">Opción 2</p>
-                        <h3>Identificar en vivo</h3>
-                        <p>Usa tu cámara y clasifica personas en tiempo real.</p>
-                        <span className="choice-cta">Abrir cámara →</span>
+                      <motion.button className="action-btn action-btn-secondary" onClick={() => nav("file")} whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }}>
+                        <span className="action-btn-icon" aria-hidden="true">
+                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                        </span>
+                        <span className="action-btn-text">
+                          <span className="action-btn-label">Identificar archivo</span>
+                          <span className="action-btn-meta">Subir imagen</span>
+                        </span>
                       </motion.button>
                     </div>
                   </div>

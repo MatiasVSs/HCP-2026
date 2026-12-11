@@ -51,11 +51,16 @@ export default function LineWaves({
     const ro = new ResizeObserver(resize);
     ro.observe(canvas);
 
+    const updateTarget = (clientX, clientY) => {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      mouseRef.current.tx = (clientX - r.left) / r.width;
+      mouseRef.current.ty = (clientY - r.top) / r.height;
+    };
+
     const onMove = (e) => {
       if (!enableMouseInteraction) return;
-      const r = canvas.getBoundingClientRect();
-      mouseRef.current.tx = (e.clientX - r.left) / r.width;
-      mouseRef.current.ty = (e.clientY - r.top) / r.height;
+      updateTarget(e.clientX, e.clientY);
     };
     const onLeave = () => {
       mouseRef.current.tx = 0.5;
@@ -63,22 +68,25 @@ export default function LineWaves({
     };
     const onDown = (e) => {
       if (!clickRipple) return;
+      if (e.target && e.target.closest && e.target.closest("button,a,input,select,textarea")) return;
       const r = canvas.getBoundingClientRect();
-      mouseRef.current.ripples.push({
-        x: (e.clientX - r.left) / r.width,
-        y: (e.clientY - r.top) / r.height,
-        age: 0,
-      });
+      const x = (e.clientX - r.left) / r.width;
+      const y = (e.clientY - r.top) / r.height;
+      // only ripple when interacting over/near the canvas area
+      if (x < -0.1 || x > 1.1 || y < -0.1 || y > 1.1) return;
+      mouseRef.current.ripples.push({ x, y, age: 0 });
       mouseRef.current.down = 1;
     };
     const onUp = () => {
       mouseRef.current.down = 0;
     };
 
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerleave", onLeave);
-    canvas.addEventListener("pointerdown", onDown);
+    // Listen on window so interaction still works when content overlays the canvas.
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerdown", onDown);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("blur", onLeave);
+    document.addEventListener("mouseleave", onLeave);
 
     const lerp = (a, b, n) => a + (b - a) * n;
 
@@ -190,10 +198,11 @@ export default function LineWaves({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerleave", onLeave);
-      canvas.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("blur", onLeave);
+      document.removeEventListener("mouseleave", onLeave);
     };
   }, [color1, color2, color3, speed, lineCount, lineWidth, highlight, warpIntensity, rotation, enableMouseInteraction, colorCycleSpeed, glow, brightness, highlightWidth, warpScale, edgeFade, mouseInfluence, clickRipple, intro, lightMode, opacity]);
 
