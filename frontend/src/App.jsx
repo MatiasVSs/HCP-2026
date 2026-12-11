@@ -81,6 +81,29 @@ export default function App() {
     else stop();
     return () => {};
   }, [screen]);
+  // Auto-analysis of frames every 3 seconds when on live screen
+  useEffect(() => {
+    if (screen !== "live") return;
+    const id = setInterval(async () => {
+      if (!cameraReady || isProcessing) return;
+      try {
+        // Capture current video frame
+        const video = videoRef.current;
+        if (!video) return;
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+      } catch (err) {
+        console.error(err);
+        return null;
+      }
+    }, 3000);
+    return () => clearInterval(id);
+  }, [screen, cameraReady, isProcessing, videoRef]);
+
 
   useEffect(() => () => {
     if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());

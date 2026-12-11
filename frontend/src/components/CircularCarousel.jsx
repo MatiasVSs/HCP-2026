@@ -85,12 +85,11 @@ export default function CircularCarousel({
           const x = Math.cos(angle) * radius;
           const y = Math.sin(angle) * radius * 0.38;
           const z = Math.sin(angle); // front/back
-          const scale = 0.78 + ((z + 1) / 2) * 0.28;  // un poco más grande para mejor toque
-          const opacity = 0.4 + ((z + 1) / 2) * 0.6; // un poco más visible
+          const scale = 0.72 + ((z + 1) / 2) * 0.38;
+          const opacity = 0.35 + ((z + 1) / 2) * 0.65;
           const isFront = offset === 0;
-          // Limitar rotate máximo para evitar acumulaciones raras con muchas imágenes
-          const maxRotate = 8; // grados máximo
-          const rotate = (Math.abs(x) / radius) * maxRotate * (x < 0 ? 1 : -1);
+          // Rotate sutil basado en posición horizontal
+          const rotate = (Math.abs(x) / radius) * 6 * (x < 0 ? 1 : -1);
 
           return (
             <motion.button
@@ -102,7 +101,7 @@ export default function CircularCarousel({
                 y,
                 scale,
                 opacity,
-                zIndex: Math.round((z + 1) * 100),
+                zIndex: Math.round((1 - z) * 100),
                 rotate: (x / radius) * -6,
               }}
               transition={{ type: "spring", stiffness: 120, damping: 20 }}
