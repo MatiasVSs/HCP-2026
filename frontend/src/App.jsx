@@ -1,9 +1,7 @@
-import React, { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState, useRef } from "react";
 import "./App.css";
 
 function App() {
-  const navigate = useNavigate();
   const [mode, setMode] = useState("image"); // "image" or "video"
   const [imageResult, setImageResult] = useState(null);
   const [videoResult, setVideoResult] = useState(null);
