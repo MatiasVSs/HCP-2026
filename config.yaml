@@ -1,0 +1,36 @@
+seed: 42
+paths:
+  input_dir: data
+  output_dir: dataset
+detector:
+  weights: yolov8s-pose.pt
+  imgsz: 1280
+  conf: 0.2
+  min_shoulder_conf: 0.5
+  min_shoulder_px: 12
+patch:
+  width_factor: 0.8
+  height_factor: 0.8
+  y_offset_factor: 0.15
+  out_size: 96
+  min_side_px: 6
+color:
+  min_frac: 0.35
+  ranges:
+    hpc: {lo: [125, 40, 80], hi: [160, 255, 255]}
+    bigdata: {lo: [82, 60, 60], hi: [108, 255, 255]}
+classes: [hpc, bigdata, ninguno]
+split: {train: 0.6, val: 0.2, test: 0.2}
+augment:
+  copies_per_crop: 3
+  rotation_deg: 10
+  scale: [0.9, 1.1]
+  translate_frac: 0.08
+  flip_p: 0.5
+  brightness: [0.7, 1.3]
+  contrast: [0.8, 1.2]
+  channel_gain: [0.92, 1.08]
+  saturation: [0.8, 1.2]
+  hue_shift: 2
+  noise_sigma: [0, 8]
+  blur_p: 0.3
