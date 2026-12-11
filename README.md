@@ -35,6 +35,78 @@ pip install -r requirements.txt
 Si tu entorno ya tiene el comando `python`, podés usar directamente
 `python` en lugar de `python3`.
 
+## Uso de la app web
+
+Interfaz web (React + Vite) y API (FastAPI) que detectan personas en una foto
+o en la cámara y clasifican su equipo con tres modelos: ANN, SVM y HSV.
+
+### Qué hay que tener instalado
+
+| Herramienta | Versión | Para qué |
+|---|---|---|
+| Python | 3.10 o superior | API y modelos |
+| Node.js + npm | Node 20.19+ o 22.12+ | Frontend (Vite 8) |
+| Navegador moderno | Chrome, Edge, Firefox o Safari | Usar la app |
+| Cámara web | opcional | Modo "En vivo" |
+| Internet | solo la primera vez | Descarga `yolov8s-pose.pt` (~23 MB) si no está en la raíz del proyecto |
+
+Los modelos entrenados ya vienen en `models/` (`ann.pt`, `svm.joblib`,
+`normalizer.json`); no hace falta entrenar para probar la app.
+
+### Instalación
+
+Desde la raíz del repositorio:
+
+```bash
+# Backend (instala torch y ultralytics: tarda y pesa algo de GB)
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# Frontend
+cd frontend
+npm install
+```
+
+### Ejecutar
+
+Hacen falta **dos terminales abiertas a la vez**:
+
+```bash
+# Terminal 1: API en http://localhost:8000 (desde la raíz del repo)
+.venv/bin/python -m uvicorn api:app --port 8000 --reload
+
+# Terminal 2: frontend en http://localhost:5173
+cd frontend
+npm run dev
+```
+
+Espera el mensaje `Application startup complete` de uvicorn (carga y calienta
+los tres modelos) y abre `http://localhost:5173`. El frontend reenvía las
+llamadas a la API por medio del proxy de `frontend/vite.config.js`.
+
+### Cómo se usa
+
+1. En la intro pulsa **Empezar**. El menú superior tiene Inicio, Imagen, En vivo y Entrenamiento.
+2. **Imagen**: pulsa "+ Agregar imágenes" y elige una o varias fotos. Cada una se analiza y aparece en la galería; haz clic en una para ver su clasificación. Con la **×** de la esquina se elimina una imagen.
+3. **En vivo**: acepta el permiso de la cámara. El reconocimiento corre continuamente y dibuja una caja con la etiqueta sobre cada persona. "Pausar reconocimiento" lo detiene y "Capturar a la galería" guarda el frame actual.
+4. **Entrenamiento**: fotos del dataset usado para entrenar y validar.
+
+Para cada persona detectada, la tabla muestra la etiqueta y la confianza de ANN,
+SVM y HSV, y debajo el tiempo de inferencia y la latencia de cada modelo. Si la
+confianza de la ANN o el SVM queda por debajo de `inference.min_confidence`
+(0.7 en `config.yaml`), reportan **revisar** en vez de `hpc` o `bigdata`. El
+HSV usa su propio umbral de color (`color.min_frac`).
+
+### Problemas comunes
+
+- **Error 502 o "Error en la clasificación"**: la API no está corriendo. Revisa la Terminal 1.
+- **Las tablas salen vacías**: la API es una versión anterior; reiníciala (con `--reload` se recarga sola).
+- **"No se pudo acceder a la cámara"**: da permiso a la cámara. El navegador solo la permite en `localhost` o HTTPS, así que abrir la app desde otra máquina por IP no activa la cámara; el modo Imagen sí funciona.
+- **Puerto ocupado**: cambia `--port` en uvicorn y el destino en `frontend/vite.config.js`.
+- **`ModuleNotFoundError`**: usa el Python del `.venv`, no el del sistema.
+
 ## Datos de entrada
 
 Colocá las fotos grupales en `data/`. Se aceptan archivos `.jpg`, `.jpeg` y

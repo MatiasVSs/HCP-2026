@@ -6,14 +6,11 @@ import CircularCarousel from "./components/CircularCarousel";
 import ParticleRevealImage from "./components/ParticleRevealImage";
 import "./App.css";
 
-const TRAINING_SAMPLES = [
-  { id: "train-1", src: "https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80", name: "Muestra 01", label: "hpc" },
-  { id: "train-2", src: "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?auto=format&fit=crop&w=900&q=80", name: "Muestra 02", label: "bigdata" },
-  { id: "train-3", src: "https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?auto=format&fit=crop&w=900&q=80", name: "Muestra 03", label: "hpc" },
-  { id: "train-4", src: "https://images.unsplash.com/photo-1562157873-818bc0726f68?auto=format&fit=crop&w=900&q=80", name: "Muestra 04", label: "bigdata" },
-  { id: "train-5", src: "https://images.unsplash.com/photo-1618354691373-d851c5c3a990?auto=format&fit=crop&w=900&q=80", name: "Muestra 05", label: "hpc" },
-  { id: "train-6", src: "https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80", name: "Muestra 06", label: "bigdata" },
-];
+const TRAINING_SAMPLES = [1, 2, 3, 4, 5, 6].map((n) => ({
+  id: `train-${n}`,
+  src: `/training/imagen${n}.jpeg`,
+  name: `Imagen ${n}`,
+}));
 
 function toneFor(label) {
   const v = (label || "").toLowerCase();
@@ -473,7 +470,7 @@ export default function App() {
                     <div>
                       <p className="eyebrow">Dataset</p>
                       <h2 className="page-title">Imágenes de entrenamiento</h2>
-                      <p className="home-sub">Imágenes de ejemplo con fines ilustrativos. No son el dataset real de entrenamiento.</p>
+                      <p className="home-sub">Fotos del dataset usado para entrenar y validar el modelo.</p>
                     </div>
                   </div>
                   <TrainingGallery items={TRAINING_SAMPLES} />
@@ -618,7 +615,6 @@ function TrainingGallery({ items }) {
           </motion.div>
         </AnimatePresence>
         <div className="training-hero-caption">
-          <span className={`tag ${toneFor(activeItem.label)}`}>{activeItem.label}</span>
           <span className="muted">{activeItem.name}</span>
         </div>
       </div>
