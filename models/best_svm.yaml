@@ -1,0 +1,29 @@
+model: svm
+sweep_id: 62f6z0vg
+run_name: svm-linear-C0.1-gscale-cwnone
+params:
+  C: 0.1
+  class_weight: none
+  gamma: scale
+  kernel: linear
+metrics:
+  val_accuracy: 1.0
+  val_macro_f1: 1.0
+  train_seconds: 0.049578
+  inference_ms_per_sample: 0.001699
+per_class:
+  bigdata:
+    f1: 1.0
+    precision: 1.0
+    recall: 1.0
+    soporte: 69
+  hpc:
+    f1: 1.0
+    precision: 1.0
+    recall: 1.0
+    soporte: 113
+confusion_matrix:
+- - 113
+  - 0
+- - 0
+  - 69
